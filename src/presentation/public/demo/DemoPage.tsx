@@ -3,6 +3,7 @@ import type { SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
+import { BrandingDemo, brandingDemoPath } from '../shared/BrandingDemo';
 import { LiveSessionDemo } from '../shared/LiveSessionDemo';
 import { WebsiteFooter } from '../shared/WebsiteFooter';
 
@@ -67,7 +68,8 @@ export function DemoPage() {
           <h1 id="demo-title">Se Svario i bruk</h1>
           <p>
             Fire filmer viser hvordan du holder en liveøkt, lager et skjema,
-            samler inn svar og leser resultatene.
+            samler inn svar og leser resultatene. Du kan også{' '}
+            <Link to={brandingDemoPath}>prøve et profilert skjema</Link>.
           </p>
           <div className="marketing-hero__actions">
             <Link className="button button--primary" to={routes.login}>
@@ -122,6 +124,8 @@ export function DemoPage() {
           </li>
         </ol>
       </section>
+
+      <BrandingDemo />
 
       <section className="demo-video-grid" aria-labelledby="more-demos-title">
         <h2 id="more-demos-title">Flere filmer om Svario</h2>

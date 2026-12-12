@@ -11,6 +11,7 @@ import {
 import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
+import { BrandingTeaser } from '../shared/BrandingDemo';
 import { LiveSessionDemo } from '../shared/LiveSessionDemo';
 import { WebsiteFooter } from '../shared/WebsiteFooter';
 
@@ -138,6 +139,8 @@ export function LandingPage() {
           );
         })}
       </section>
+
+      <BrandingTeaser />
 
       <section className="marketing-live-demo" aria-labelledby="live-demo-title">
         <div className="marketing-live-demo__copy">

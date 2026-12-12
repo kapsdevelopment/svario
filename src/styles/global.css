@@ -3238,6 +3238,7 @@ select {
 .marketing-live-news__inner,
 .marketing-intro,
 .marketing-benefits,
+.branding-teaser,
 .marketing-live-demo,
 .marketing-trust,
 .marketing-data-promise,
@@ -4547,6 +4548,7 @@ select {
 
 .demo-hero,
 .demo-feature,
+.branding-demo,
 .demo-video-grid,
 .demo-cta {
   width: min(100% - 56px, 1120px);
@@ -5138,12 +5140,14 @@ select {
   .marketing-live-news__inner,
   .marketing-intro,
   .marketing-benefits,
+  .branding-teaser,
   .marketing-live-demo,
   .marketing-trust,
   .marketing-data-promise,
   .marketing-preview,
   .demo-hero,
   .demo-feature,
+  .branding-demo,
   .demo-video-grid,
   .demo-cta {
     width: min(100% - 40px, 1120px);

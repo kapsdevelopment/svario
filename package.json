@@ -10,7 +10,8 @@
     "package:customer": "node scripts/package-customer.mjs",
     "preview": "vite preview",
     "test:customer": "node --test tests/customer-brand.test.mjs",
-    "test:auth": "vitest run --config vitest.config.ts",
+    "test:auth": "vitest run --config vitest.config.ts tests/auth",
+    "test:public": "vitest run --config vitest.config.ts tests/public",
     "test:live": "node --test tests/live-survey.test.mjs",
     "test:selfservice": "node --test tests/instance-selfservice.test.mjs"
   },
