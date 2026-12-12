@@ -10,7 +10,7 @@ const actionLabels = {
   ended: 'Spill av igjen',
 };
 
-export function LiveSessionDemo() {
+export function LiveSessionDemo({ autoPlayWhenVisible = false }: { autoPlayWhenVisible?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const started = useRef(false);
   const [status, setStatus] = useState<keyof typeof actionLabels | 'failed'>('ready');
@@ -29,7 +29,7 @@ export function LiveSessionDemo() {
           video.pause();
         }
         if (
-          started.current || entry.intersectionRatio < 0.55 || document.hidden ||
+          !autoPlayWhenVisible || started.current || entry.intersectionRatio < 0.55 || document.hidden ||
           window.matchMedia(mobile).matches ||
           window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ) return;
@@ -47,7 +47,7 @@ export function LiveSessionDemo() {
       observer?.disconnect();
       document.removeEventListener('fullscreenchange', updateControls);
     };
-  }, []);
+  }, [autoPlayWhenVisible]);
 
   function play(fullscreen: boolean) {
     const video = videoRef.current;

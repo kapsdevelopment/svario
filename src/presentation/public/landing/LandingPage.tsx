@@ -11,8 +11,8 @@ import {
 import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
+import { LiveSessionDemo } from '../shared/LiveSessionDemo';
 import { WebsiteFooter } from '../shared/WebsiteFooter';
-import { LiveSessionDemo } from './LiveSessionDemo';
 
 const benefits = [
   {
@@ -100,7 +100,7 @@ export function LandingPage() {
             Publikum skanner QR-koden og svarer anonymt. Når du går videre,
             vises neste spørsmål automatisk på alle mobilene.
           </p>
-          <LiveSessionDemo />
+          <LiveSessionDemo autoPlayWhenVisible />
         </div>
       </section>
 

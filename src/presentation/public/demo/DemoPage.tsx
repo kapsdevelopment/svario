@@ -1,18 +1,12 @@
-import { ArrowRight, BarChart3, ClipboardList, Users } from 'lucide-react';
+import { ArrowRight, BarChart3, ClipboardList, Presentation, Users } from 'lucide-react';
+import type { SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
+import { LiveSessionDemo } from '../shared/LiveSessionDemo';
 import { WebsiteFooter } from '../shared/WebsiteFooter';
 
 const demoVideos = [
-  {
-    icon: BarChart3,
-    eyebrow: 'Live resultater',
-    title: 'Følg svarene mens de kommer inn',
-    text: 'Se hvordan resultatvisningen oppdateres fortløpende med grafer, fordelinger og ordsky når nye besvarelser registreres.',
-    src: '/videos/svario-live-respons.mov',
-    poster: '/videos/svario-live-respons-poster.png',
-  },
   {
     icon: ClipboardList,
     eyebrow: 'Opprett skjema',
@@ -29,14 +23,25 @@ const demoVideos = [
     src: '/videos/svario-respondentflyt.mov',
     poster: '/videos/svario-respondentflyt-poster.png',
   },
+  {
+    icon: BarChart3,
+    eyebrow: 'Live resultater',
+    title: 'Følg svarene mens de kommer inn',
+    text: 'Se hvordan resultatvisningen oppdateres fortløpende med grafer, fordelinger og ordsky når nye besvarelser registreres.',
+    src: '/videos/svario-live-respons.mov',
+    poster: '/videos/svario-live-respons-poster.png',
+  },
 ] as const;
 
-export function DemoPage() {
-  const [featuredDemo, ...supportingDemos] = demoVideos;
-  const FeaturedIcon = featuredDemo.icon;
+function pauseOtherVideos(event: SyntheticEvent<HTMLElement>) {
+  event.currentTarget.querySelectorAll('video').forEach((video) => {
+    if (video !== event.target && !video.paused) video.pause();
+  });
+}
 
+export function DemoPage() {
   return (
-    <main className="demo-page">
+    <main className="demo-page" onPlayCapture={pauseOtherVideos}>
       <header className="marketing-topbar">
         <Link className="security-brand" to={routes.home}>
           <span className="brand__mark">S</span>
@@ -61,8 +66,8 @@ export function DemoPage() {
           <p className="eyebrow">Produktdemo</p>
           <h1 id="demo-title">Se Svario i bruk</h1>
           <p>
-            Tre korte demonstrasjoner viser hvordan Svario fungerer fra første
-            skjema til innsamlede svar og levende resultater.
+            Fire filmer viser hvordan du holder en liveøkt, lager et skjema,
+            samler inn svar og leser resultatene.
           </p>
           <div className="marketing-hero__actions">
             <Link className="button button--primary" to={routes.login}>
@@ -80,21 +85,47 @@ export function DemoPage() {
       </section>
 
       <section className="demo-feature" aria-labelledby="demo-feature-title">
-        <div className="demo-feature__copy">
-          <FeaturedIcon size={25} aria-hidden="true" />
-          <p className="eyebrow">{featuredDemo.eyebrow}</p>
-          <h2 id="demo-feature-title">{featuredDemo.title}</h2>
-          <p>{featuredDemo.text}</p>
+        <div className="demo-feature__player">
+          <div className="demo-feature__copy">
+            <div>
+              <p className="eyebrow"><Presentation size={19} aria-hidden="true" /> Liveøkt</p>
+              <h2 id="demo-feature-title">Spør salen mens du har ordet</h2>
+            </div>
+            <p>
+              «Skal vi ta et eksempel til?» Én deltaker svarer ja, en annen svarer nei.
+              Se hvordan resten av salen stemmer.
+            </p>
+          </div>
+          <LiveSessionDemo />
         </div>
-        <DemoVideo
-          label={featuredDemo.title}
-          poster={featuredDemo.poster}
-          src={featuredDemo.src}
-        />
+        <ol className="demo-steps" aria-label="Slik holder du en liveøkt">
+          <li>
+            <h3>Start økten</h3>
+            <p>
+              Lag et anonymt skjema med flervalg eller skala. Velg <strong>Liveøkt</strong> under{' '}
+              <strong>Varighet</strong> og trykk på <strong>Start liveøkt</strong>.
+            </p>
+          </li>
+          <li>
+            <h3>La publikum svare</h3>
+            <p>
+              Vis QR-koden på storskjermen. Deltakerne skanner den og svarer på mobilen.
+              Alle ser resultatene underveis.
+            </p>
+          </li>
+          <li>
+            <h3>Gå videre i ditt tempo</h3>
+            <p>
+              Når du trykker på <strong>Neste spørsmål</strong>, følger alle mobilene med.
+              I filmen går vi fra ja/nei til en skala fra 1 til 5.
+            </p>
+          </li>
+        </ol>
       </section>
 
-      <section className="demo-video-grid" aria-label="Flere produktdemoer">
-        {supportingDemos.map((demo) => {
+      <section className="demo-video-grid" aria-labelledby="more-demos-title">
+        <h2 id="more-demos-title">Flere filmer om Svario</h2>
+        {demoVideos.map((demo) => {
           const Icon = demo.icon;
 
           return (
@@ -102,7 +133,7 @@ export function DemoPage() {
               <div className="demo-video-card__copy">
                 <Icon size={23} aria-hidden="true" />
                 <p className="eyebrow">{demo.eyebrow}</p>
-                <h2>{demo.title}</h2>
+                <h3>{demo.title}</h3>
                 <p>{demo.text}</p>
               </div>
               <DemoVideo label={demo.title} poster={demo.poster} src={demo.src} />
@@ -131,20 +162,16 @@ function DemoVideo({
   label,
   poster,
   src,
-  autoPlay = false,
 }: {
   label: string;
   poster: string;
   src: string;
-  autoPlay?: boolean;
 }) {
   return (
     <div className="demo-video-frame">
       <video
         aria-label={label}
-        autoPlay={autoPlay}
         controls
-        loop={autoPlay}
         muted
         playsInline
         poster={poster}
