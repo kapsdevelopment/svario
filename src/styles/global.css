@@ -3277,26 +3277,78 @@ select {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   align-items: center;
-  gap: 28px;
-  padding: 20px 0;
+  gap: 24px 42px;
+  padding: 32px 0 26px;
 }
 
 .marketing-live-news .eyebrow {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 10px;
   color: #ecc0a2;
   letter-spacing: 0;
 }
 
 .marketing-live-news h2 {
-  font-size: 1.45rem;
-  text-wrap: balance;
+  font-size: clamp(1.36rem, 2.2vw, 1.82rem);
+  line-height: 1.14;
 }
 
 .marketing-live-news__inner > p {
-  max-width: 48ch;
+  max-width: 51ch;
   color: #e1e8e3;
+}
+
+.live-session-demo {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+}
+
+.live-session-demo video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  border-radius: 8px;
+  background: #17201d;
+  cursor: pointer;
+  object-fit: contain;
+}
+
+.live-session-demo figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.live-session-demo .button {
+  min-height: 44px;
+  gap: 10px;
+}
+
+.live-session-demo .button:focus-visible {
+  outline-color: #ecc0a2;
+}
+
+.live-session-demo .button span {
+  border-left: 1px solid #c9d3cf;
+  padding-left: 10px;
+  color: #486157;
+  font-size: 0.89rem;
+}
+
+.live-session-demo__expand {
+  padding: 0;
+  background: transparent;
+  color: #fffdf8;
+  font-size: 0.95rem;
+}
+
+.live-session-demo__expand:hover {
+  text-decoration: underline;
 }
 
 .marketing-intro {
@@ -4997,8 +5049,25 @@ select {
   }
 
   .marketing-live-news__inner {
-    grid-template-columns: 1fr;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 26px 0 22px;
+  }
+
+  .live-session-demo {
+    margin-top: 4px;
+  }
+
+  .live-session-demo figcaption {
+    margin-top: 14px;
+  }
+
+  .live-session-demo .button {
+    width: 100%;
+  }
+
+  .live-session-demo__expand {
+    display: none;
   }
 
   .marketing-intro {

@@ -12,6 +12,7 @@ import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
 import { WebsiteFooter } from '../shared/WebsiteFooter';
+import { LiveSessionDemo } from './LiveSessionDemo';
 
 const benefits = [
   {
@@ -93,12 +94,13 @@ export function LandingPage() {
               <Presentation size={17} aria-hidden="true" />
               Nyhet: Liveøkt
             </p>
-            <h2 id="landing-live-news-title">Spør publikum. Vis svarene live på storskjerm.</h2>
+            <h2 id="landing-live-news-title">Spør publikum.<br />Vis svarene live på storskjerm.</h2>
           </div>
           <p>
-            Publikum skanner en QR-kode og svarer anonymt på mobilen.
-            Resultatene vises på storskjermen etter hvert som svarene kommer inn.
+            Publikum skanner QR-koden og svarer anonymt. Når du går videre,
+            vises neste spørsmål automatisk på alle mobilene.
           </p>
+          <LiveSessionDemo />
         </div>
       </section>
 
