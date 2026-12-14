@@ -7,7 +7,7 @@ import {
   Layers2,
   ListChecks,
   LockKeyhole,
-  Plus,
+  Pencil,
   Save,
   Send,
   ShieldCheck,
@@ -41,11 +41,13 @@ import { useReorderSurveyQuestions } from '../../../application/surveys/useReord
 import { useSurveyEditor } from '../../../application/surveys/useSurveyEditor';
 import { useUpdateSurveyBasicInfo } from '../../../application/surveys/useUpdateSurveyBasicInfo';
 import { useUpdateSurveyPrivacySettings } from '../../../application/surveys/useUpdateSurveyPrivacySettings';
+import { useUpdateSurveyQuestion } from '../../../application/surveys/useUpdateSurveyQuestion';
 import { useUpdateSurveyVisibility } from '../../../application/surveys/useUpdateSurveyVisibility';
 import { useWorkspaces } from '../../../application/workspaces/useWorkspaces';
 import {
   questionScaleDefaults,
-  questionScaleLimits,
+  type SurveyEditorQuestion,
+  type SurveyQuestionFields,
   type SurveyLegalBasis,
   type SurveyPrivacySettings,
   type QuestionScaleVariant,
@@ -60,6 +62,7 @@ import type { WorkspaceWithMembership } from '../../../domain/workspaces/workspa
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { Panel } from '../../shared/components/Panel';
 import { LiveSurveyPanel } from '../live/LiveSurveyPanel';
+import { createQuestionDraft, defaultOptionText, QuestionForm, type QuestionDraft } from './QuestionForm';
 import { SurveyDurationPresets, type SurveyDurationPreset } from './SurveyDurationPresets';
 import { useSurveyPublicationControls } from './SurveyPublicationControls';
 
@@ -68,14 +71,6 @@ const questionTypeLabels = {
   free_text: 'Fritekst',
   likert_scale: 'Skala',
 } satisfies Record<QuestionType, string>;
-
-const scalePresets = [
-  { label: 'Likert 1-5', min: 1, max: 5, variant: 'buttons' },
-  { label: 'Likert 1-7', min: 1, max: 7, variant: 'buttons' },
-  { label: 'Skala 1-4', min: 1, max: 4, variant: 'buttons' },
-  { label: 'Stjerner 1-5', min: 1, max: 5, variant: 'stars' },
-  { label: 'Net Promoter Score 0-10', min: 0, max: 10, variant: 'nps' },
-] as const;
 
 const legalBasisLabel = {
   consent: 'Samtykke',
@@ -199,7 +194,6 @@ const retentionPresetOptions = [
 ] as const;
 const editorAutosaveDelayMs = 600;
 const editorDraftVersion = 1;
-const defaultOptionText = 'Ja\nNei';
 
 type SurveyEditorLocalDraft = {
   version: typeof editorDraftVersion;
@@ -218,18 +212,7 @@ type SurveyEditorLocalDraft = {
     title: string;
     description: string;
   };
-  question: {
-    type: QuestionType;
-    sectionId: string | null;
-    prompt: string;
-    description: string;
-    isRequired: boolean;
-    allowMultiple: boolean;
-    optionText: string;
-    scaleMin: number;
-    scaleMax: number;
-    scaleVariant: QuestionScaleVariant;
-  };
+  question: QuestionDraft;
 };
 
 export function SurveyEditorPage() {
@@ -282,7 +265,7 @@ export function SurveyEditorPage() {
         </div>
       ) : null}
 
-      {survey ? <SurveyEditorContent survey={survey} /> : null}
+      {survey ? <SurveyEditorContent key={survey.id} survey={survey} /> : null}
     </div>
   );
 }
@@ -293,6 +276,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
   const workspaces = useWorkspaces(auth.account?.id);
   const addSection = useAddSurveySection(survey.id);
   const addQuestion = useAddSurveyQuestion(survey.id);
+  const updateQuestion = useUpdateSurveyQuestion(survey.id, survey.slug);
   const deleteSection = useDeleteSurveySection(survey.id);
   const deleteQuestion = useDeleteSurveyQuestion(survey.id);
   const moveQuestion = useMoveSurveyQuestion(survey.id);
@@ -328,21 +312,12 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
   const [sectionTitle, setSectionTitle] = useState('');
   const [sectionDescription, setSectionDescription] = useState('');
   const [sectionToolsOpen, setSectionToolsOpen] = useState(false);
-  const [type, setType] = useState<QuestionType>('multiple_choice');
-  const [sectionId, setSectionId] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState('');
-  const [description, setDescription] = useState('');
-  const [isRequired, setIsRequired] = useState(true);
-  const [allowMultiple, setAllowMultiple] = useState(false);
-  const [optionText, setOptionText] = useState(defaultOptionText);
-  const [scaleMin, setScaleMin] = useState<number>(questionScaleDefaults.min);
-  const [scaleMax, setScaleMax] = useState<number>(questionScaleDefaults.max);
-  const [scaleVariant, setScaleVariant] =
-    useState<QuestionScaleVariant>('buttons');
+  const [newQuestion, setNewQuestion] = useState(() => createQuestionDraft());
+  const [editing, setEditing] = useState<{
+    question: SurveyEditorQuestion;
+    draft: QuestionDraft;
+  } | null>(null);
   const [sectionValidationError, setSectionValidationError] = useState<
-    string | null
-  >(null);
-  const [questionValidationError, setQuestionValidationError] = useState<
     string | null
   >(null);
   const [publishValidationError, setPublishValidationError] = useState<
@@ -386,35 +361,27 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
   const structureEditLockMessage = accessLockMessage ?? structureLockMessage;
   const canEditSurvey = accessLockMessage === null;
   const canEditStructure = structureEditLockMessage === null;
+  const canEditQuestion = isDraft && canEditStructure;
+  const isEditing =
+    editing !== null &&
+    canEditQuestion &&
+    survey.questions.some((question) => question.id === editing.question.id);
   const canReorderQuestions =
-    canEditStructure && !moveQuestion.isPending && !reorderQuestions.isPending;
+    canEditStructure && !isEditing && !moveQuestion.isPending && !reorderQuestions.isPending;
   const privacyIssues = getPrivacyCompletionIssues(survey);
   const canPublish =
     canEditSurvey &&
     isDraft &&
+    !isEditing &&
     survey.questions.length > 0 &&
     privacyIssues.length === 0;
   const shareUrl = useMemo(() => createShareUrl(survey.slug), [survey.slug]);
-  const selectedSectionId = survey.sections.some((section) => section.id === sectionId)
-    ? sectionId
+  const selectedSectionId = survey.sections.some((section) => section.id === newQuestion.sectionId)
+    ? newQuestion.sectionId
     : null;
   const questionGroups = useMemo(
     () => groupQuestionsBySection(survey.sections, survey.questions),
     [survey.questions, survey.sections],
-  );
-  const optionLabels = useMemo(
-    () => optionText.split('\n').map((line) => line.trim()).filter(Boolean),
-    [optionText],
-  );
-  const selectedScalePreset = useMemo(
-    () =>
-      scalePresets.find(
-        (preset) =>
-          preset.min === scaleMin &&
-          preset.max === scaleMax &&
-          preset.variant === scaleVariant,
-      ),
-    [scaleMax, scaleMin, scaleVariant],
   );
 
   useEffect(() => {
@@ -480,21 +447,10 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
         title: sectionTitle,
         description: sectionDescription,
       },
-      question: {
-        type,
-        sectionId: selectedSectionId,
-        prompt,
-        description,
-        isRequired,
-        allowMultiple,
-        optionText,
-        scaleMin,
-        scaleMax,
-        scaleVariant,
-      },
+      question: { ...newQuestion, sectionId: selectedSectionId },
     }),
     [
-      allowMultiple,
+      newQuestion,
       basicDescription,
       basicEndsAt,
       basicLiveOnly,
@@ -502,18 +458,10 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
       basicStartsAt,
       basicTitle,
       basicVisibility,
-      description,
-      isRequired,
-      optionText,
-      prompt,
-      scaleMax,
-      scaleMin,
-      scaleVariant,
       sectionDescription,
       sectionTitle,
       selectedSectionId,
       survey.id,
-      type,
     ],
   );
   const currentLocalDraftHasContent = useMemo(
@@ -547,16 +495,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
       ) {
         setSectionToolsOpen(true);
       }
-      setType(storedDraft.question.type);
-      setSectionId(storedDraft.question.sectionId);
-      setPrompt(storedDraft.question.prompt);
-      setDescription(storedDraft.question.description);
-      setIsRequired(storedDraft.question.isRequired);
-      setAllowMultiple(storedDraft.question.allowMultiple);
-      setOptionText(storedDraft.question.optionText);
-      setScaleMin(storedDraft.question.scaleMin);
-      setScaleMax(storedDraft.question.scaleMax);
-      setScaleVariant(storedDraft.question.scaleVariant);
+      setNewQuestion(storedDraft.question);
       lastLocalDraftFingerprint.current =
         getSurveyEditorLocalDraftFingerprint(storedDraft);
     } else {
@@ -828,82 +767,36 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
     setSectionDescription('');
   }
 
-  function handleScalePresetChange(value: string) {
-    if (value === 'custom') {
-      setScaleVariant('buttons');
-      return;
-    }
-
-    const preset = scalePresets.find(
-      (currentPreset) => getScalePresetValue(currentPreset) === value,
-    );
-
-    if (!preset) {
-      return;
-    }
-
-    setScaleMin(preset.min);
-    setScaleMax(preset.max);
-    setScaleVariant(preset.variant);
+  async function handleAddQuestion(fields: SurveyQuestionFields) {
+    await addQuestion.mutateAsync({
+      ...fields,
+      surveyId: survey.id,
+      sectionId: selectedSectionId,
+    });
+    setNewQuestion({
+      ...createQuestionDraft(),
+      type: fields.type,
+      isRequired: fields.isRequired,
+      sectionId: selectedSectionId,
+    });
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setQuestionValidationError(null);
+  function finishEditing(questionId: string) {
+    setEditing(null);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`edit-question-${questionId}`)?.focus();
+    });
+  }
 
-    if (!canEditStructure) {
-      setQuestionValidationError(
-        structureEditLockMessage ?? 'Skjemastrukturen kan ikke endres her.',
-      );
-      return;
-    }
-
-    if (!prompt.trim()) {
-      setQuestionValidationError('Spørsmålet må ha en tekst.');
-      return;
-    }
-
-    if (type === 'multiple_choice' && optionLabels.length < 2) {
-      setQuestionValidationError(
-        'Flervalgsspørsmål må ha minst to alternativer.',
-      );
-      return;
-    }
-
-    if (type === 'likert_scale') {
-      const scaleError = getScaleValidationError(scaleMin, scaleMax);
-
-      if (scaleError) {
-        setQuestionValidationError(scaleError);
-        return;
-      }
-    }
-
-    try {
-      await addQuestion.mutateAsync({
-        surveyId: survey.id,
-        sectionId: selectedSectionId,
-        type,
-        prompt,
-        description,
-        isRequired,
-        allowMultiple,
-        scaleMin: type === 'likert_scale' ? scaleMin : null,
-        scaleMax: type === 'likert_scale' ? scaleMax : null,
-        scaleVariant: type === 'likert_scale' ? scaleVariant : null,
-        optionLabels,
-      });
-    } catch {
-      return;
-    }
-
-    setPrompt('');
-    setDescription('');
-    setAllowMultiple(false);
-    setOptionText(defaultOptionText);
-    setScaleMin(questionScaleDefaults.min);
-    setScaleMax(questionScaleDefaults.max);
-    setScaleVariant('buttons');
+  async function handleUpdateQuestion(fields: SurveyQuestionFields) {
+    if (!editing || !canEditQuestion) return;
+    await updateQuestion.mutateAsync({
+      ...fields,
+      surveyId: survey.id,
+      questionId: editing.question.id,
+      expectedUpdatedAt: editing.question.updatedAt,
+    });
+    finishEditing(editing.question.id);
   }
 
   async function handlePublish() {
@@ -1368,7 +1261,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
           subtitle={
             survey.questions.length === 0
               ? 'Ingen spørsmål er lagt til ennå'
-              : `${survey.questions.length} i rekkefølge`
+              : `${survey.questions.length} spørsmål`
           }
         >
         <div className="survey-builder-stack">
@@ -1377,212 +1270,27 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
               <h3>Legg til spørsmål</h3>
             </div>
 
-            <form className="form-stack" onSubmit={handleSubmit}>
-              <div
-                className={
-                  survey.sections.length > 0
-                    ? 'form-grid'
-                    : 'form-grid form-grid--two'
-                }
-              >
-                <label>
-                  Spørsmålstype
-                  <select
-                    value={type}
-                    disabled={!canEditStructure || addQuestion.isPending}
-                    onChange={(event) =>
-                      setType(event.target.value as QuestionType)
-                    }
-                  >
-                    <option value="multiple_choice">Flervalg</option>
-                    <option value="free_text">Fritekst</option>
-                    <option value="likert_scale">Skala/rating</option>
-                  </select>
-                </label>
-                {survey.sections.length > 0 ? (
-                  <label>
-                    Seksjon
-                    <select
-                      value={selectedSectionId ?? 'none'}
-                      disabled={!canEditStructure || addQuestion.isPending}
-                      onChange={(event) =>
-                        setSectionId(
-                          event.target.value === 'none'
-                            ? null
-                            : event.target.value,
-                        )
-                      }
-                    >
-                      <option value="none">Uten seksjon</option>
-                      {survey.sections.map((section) => (
-                        <option key={section.id} value={section.id}>
-                          {section.title ?? 'Uten tittel'}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-                <label>
-                  Spørsmål
-                  <input
-                    ref={questionPromptInputRef}
-                    type="text"
-                    value={prompt}
-                    disabled={!canEditStructure || addQuestion.isPending}
-                    placeholder="Hva bør vi prioritere neste kvartal?"
-                    onChange={(event) => setPrompt(event.target.value)}
-                  />
-                </label>
-              </div>
-              <label>
-                Beskrivelse
-                <textarea
-                  rows={3}
-                  value={description}
-                  disabled={!canEditStructure || addQuestion.isPending}
-                  placeholder="Valgfri kontekst til respondenten"
-                  onChange={(event) => setDescription(event.target.value)}
-                />
-              </label>
-              {type === 'multiple_choice' ? (
-                <label>
-                  Alternativer
-                  <textarea
-                    rows={4}
-                    value={optionText}
-                    disabled={!canEditStructure || addQuestion.isPending}
-                    onChange={(event) => setOptionText(event.target.value)}
-                  />
-                </label>
-              ) : null}
-              {type === 'likert_scale' ? (
-                <div className="form-grid">
-                  <label>
-                    Hurtigvalg
-                    <select
-                      value={
-                        selectedScalePreset
-                          ? getScalePresetValue(selectedScalePreset)
-                          : 'custom'
-                      }
-                      disabled={!canEditStructure || addQuestion.isPending}
-                      onChange={(event) =>
-                        handleScalePresetChange(event.target.value)
-                      }
-                    >
-                      {scalePresets.map((preset) => (
-                        <option
-                          key={getScalePresetValue(preset)}
-                          value={getScalePresetValue(preset)}
-                        >
-                          {preset.label}
-                        </option>
-                      ))}
-                      <option value="custom">Egendefinert</option>
-                    </select>
-                  </label>
-                  <label>
-                    Fra
-                    <input
-                      type="number"
-                      min={questionScaleLimits.min}
-                      max={questionScaleLimits.max}
-                      value={scaleMin}
-                      disabled={
-                        !canEditStructure ||
-                        addQuestion.isPending ||
-                        scaleVariant !== 'buttons'
-                      }
-                      onChange={(event) => {
-                        setScaleVariant('buttons');
-                        setScaleMin(
-                          parseScaleInput(event.target.value, scaleMin),
-                        );
-                      }}
-                    />
-                  </label>
-                  <label>
-                    Til
-                    <input
-                      type="number"
-                      min={questionScaleLimits.min}
-                      max={questionScaleLimits.max}
-                      value={scaleMax}
-                      disabled={
-                        !canEditStructure ||
-                        addQuestion.isPending ||
-                        scaleVariant !== 'buttons'
-                      }
-                      onChange={(event) => {
-                        setScaleVariant('buttons');
-                        setScaleMax(
-                          parseScaleInput(event.target.value, scaleMax),
-                        );
-                      }}
-                    />
-                  </label>
-                </div>
-              ) : null}
-              <div className="checkbox-row">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={isRequired}
-                    disabled={!canEditStructure || addQuestion.isPending}
-                    onChange={(event) => setIsRequired(event.target.checked)}
-                  />
-                  Påkrevd
-                </label>
-                {type === 'multiple_choice' ? (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={allowMultiple}
-                      disabled={!canEditStructure || addQuestion.isPending}
-                      onChange={(event) => setAllowMultiple(event.target.checked)}
-                    />
-                    Flere valg
-                  </label>
-                ) : null}
-              </div>
-              {questionValidationError ? (
-                <div className="form-alert form-alert--error" role="alert">
-                  {questionValidationError}
-                </div>
-              ) : null}
-              {addQuestion.isError ? (
-                <div className="form-alert form-alert--error" role="alert">
-                  {getErrorMessage(addQuestion.error)}
-                </div>
-              ) : null}
-              {deleteQuestion.isError ? (
-                <div className="form-alert form-alert--error" role="alert">
-                  {getErrorMessage(deleteQuestion.error)}
-                </div>
-              ) : null}
-              <div className="form-actions">
-                <button
-                  className="button button--primary"
-                  type="submit"
-                  disabled={!canEditStructure || addQuestion.isPending}
-                >
-                  <Plus size={18} aria-hidden="true" />
-                  {addQuestion.isPending ? 'Lagrer...' : 'Lagre spørsmål'}
-                </button>
-              </div>
-            </form>
+            <QuestionForm
+              draft={currentLocalDraft.question}
+              disabled={!canEditStructure}
+              isSaving={addQuestion.isPending}
+              sections={survey.sections}
+              promptRef={questionPromptInputRef}
+              onChange={setNewQuestion}
+              onSave={handleAddQuestion}
+            />
           </section>
 
           <section className="builder-subsection">
             <div className="builder-subsection__header">
               <h3>Oversikt</h3>
-              <span>
-                {survey.questions.length === 0
-                  ? 'Tomt skjema'
-                  : `${survey.questions.length} spørsmål`}
-              </span>
             </div>
 
+            {deleteQuestion.isError ? (
+              <div className="form-alert form-alert--error" role="alert">
+                {getErrorMessage(deleteQuestion.error)}
+              </div>
+            ) : null}
             <div className="question-list">
               {questionGroups.map((group) => (
                 <section
@@ -1612,6 +1320,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                         type="button"
                         disabled={
                           !canEditStructure ||
+                          isEditing ||
                           moveQuestion.isPending ||
                           deleteSection.isPending
                         }
@@ -1628,12 +1337,30 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                       </button>
                     ) : null}
                   </div>
-                  {group.questions.map((question) => (
+                  {group.questions.map((question) => isEditing && editing?.question.id === question.id ? (
+                    <article className="question-card question-card--editing" key={question.id}>
+                      <div className="question-card__edit-heading">
+                        <Pencil size={17} aria-hidden="true" />
+                        <h3>Rediger spørsmål</h3>
+                      </div>
+                      <QuestionForm
+                        original={editing.question}
+                        draft={editing.draft}
+                        disabled={!canEditQuestion}
+                        isSaving={updateQuestion.isPending}
+                        onChange={(draft) => setEditing({ ...editing, draft })}
+                        onSave={handleUpdateQuestion}
+                        onCancel={() => finishEditing(question.id)}
+                      />
+                    </article>
+                  ) : (
                     <QuestionCard
                       key={question.id}
                       question={question}
                       disabled={
                         !canEditStructure ||
+                        isEditing ||
+                        deleteSection.isPending ||
                         moveQuestion.isPending ||
                         deleteQuestion.isPending ||
                         reorderQuestions.isPending
@@ -1641,6 +1368,9 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                       canDrag={canReorderQuestions}
                       isDragging={draggedQuestion?.questionId === question.id}
                       isDragOver={dragOverQuestionId === question.id}
+                      onEdit={canEditQuestion ? () => {
+                        setEditing({ question, draft: createQuestionDraft(question) });
+                      } : undefined}
                       onDelete={handleDelete}
                       onDragStart={handleQuestionDragStart}
                       onDragOver={handleQuestionDragOver}
@@ -1758,7 +1488,9 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
       {basicLiveOnly ? (
         canEditSurvey ? (
           <LiveSurveyPanel
-            issue={isDraft ? privacyIssues[0] : undefined}
+            issue={isEditing
+              ? 'Lagre eller avbryt redigeringen av spørsmålet før du starter liveøkten.'
+              : isDraft ? privacyIssues[0] : undefined}
             publicationAction={publicationButton}
             prepare={async () => {
               if (
@@ -1843,6 +1575,9 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
               ) : null}
             </div>
 
+            {isEditing ? (
+              <p className="field-help">Lagre eller avbryt redigeringen av spørsmålet før publisering.</p>
+            ) : null}
             {isDraft && survey.questions.length === 0 ? (
               <div className="form-alert form-alert--error" role="alert">
                 Legg til minst ett spørsmål før publisering.
@@ -2486,6 +2221,7 @@ function QuestionCard({
   canDrag,
   isDragging,
   isDragOver,
+  onEdit,
   onDelete,
   onDragStart,
   onDragOver,
@@ -2498,6 +2234,7 @@ function QuestionCard({
   canDrag: boolean;
   isDragging: boolean;
   isDragOver: boolean;
+  onEdit?: () => void;
   onDelete: (question: SurveyQuestion) => void;
   onDragStart: (
     question: SurveyQuestion,
@@ -2552,15 +2289,31 @@ function QuestionCard({
               </span>
             ) : null}
           </div>
-          <button
-            className="icon-button"
-            type="button"
-            disabled={disabled}
-            aria-label={`Slett ${question.prompt}`}
-            onClick={() => onDelete(question)}
-          >
-            <Trash2 size={18} aria-hidden="true" />
-          </button>
+          <div className="question-card__actions">
+            {onEdit ? (
+              <button
+                id={`edit-question-${question.id}`}
+                className="icon-button"
+                type="button"
+                title="Rediger spørsmål"
+                aria-label={`Rediger ${question.prompt}`}
+                disabled={disabled}
+                onClick={onEdit}
+              >
+                <Pencil size={17} aria-hidden="true" />
+              </button>
+            ) : null}
+            <button
+              className="icon-button"
+              type="button"
+              disabled={disabled}
+              title="Slett spørsmål"
+              aria-label={`Slett ${question.prompt}`}
+              onClick={() => onDelete(question)}
+            >
+              <Trash2 size={18} aria-hidden="true" />
+            </button>
+          </div>
         </div>
         {question.description ? <p>{question.description}</p> : null}
         <div className="status-row">
@@ -2588,12 +2341,12 @@ type QuestionGroup = {
   section: SurveySection | null;
   title: string;
   description: string | null;
-  questions: SurveyQuestion[];
+  questions: SurveyEditorQuestion[];
 };
 
 function groupQuestionsBySection(
   sections: SurveySection[],
-  questions: SurveyQuestion[],
+  questions: SurveyEditorQuestion[],
 ): QuestionGroup[] {
   const unsectionedQuestions = questions.filter(
     (question) => question.sectionId === null,
@@ -2628,35 +2381,6 @@ function moveArrayItem<T>(items: T[], fromIndex: number, toIndex: number) {
   const [movedItem] = nextItems.splice(fromIndex, 1);
   nextItems.splice(toIndex, 0, movedItem);
   return nextItems;
-}
-
-function getScalePresetValue(preset: (typeof scalePresets)[number]) {
-  return `${preset.min}:${preset.max}:${preset.variant}`;
-}
-
-function parseScaleInput(value: string, fallback: number) {
-  if (value.trim() === '') {
-    return fallback;
-  }
-
-  const parsedValue = Number(value);
-  return Number.isFinite(parsedValue) ? parsedValue : fallback;
-}
-
-function getScaleValidationError(scaleMin: number, scaleMax: number) {
-  if (!Number.isInteger(scaleMin) || !Number.isInteger(scaleMax)) {
-    return 'Skalaen må bruke hele tall.';
-  }
-
-  if (scaleMin < questionScaleLimits.min || scaleMax > questionScaleLimits.max) {
-    return `Skalaen må være mellom ${questionScaleLimits.min} og ${questionScaleLimits.max}.`;
-  }
-
-  if (scaleMin >= scaleMax) {
-    return 'Skalaen må ha lavere minimumsverdi enn maksimumsverdi.';
-  }
-
-  return null;
 }
 
 function formatQuestionScale(question: SurveyQuestion) {
@@ -3132,7 +2856,7 @@ function getLegalBasisNotePlaceholder(legalBasis: SurveyLegalBasis | '') {
 
 function getPublishedIntroText(responseCount: number) {
   if (responseCount === 0) {
-    return 'Skjemaet kan nå åpnes av respondenter med lenken. Du kan fortsatt justere struktur frem til første svar kommer inn.';
+    return 'Skjemaet kan nå åpnes av respondenter med lenken. Lagrede spørsmål kan bare redigeres i utkast.';
   }
 
   return 'Skjemaet kan åpnes av respondenter med lenken. Strukturen er låst for å bevare historiske svar.';

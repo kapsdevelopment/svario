@@ -2054,7 +2054,95 @@ select {
 
 .question-card__title {
   display: grid;
+  min-width: 0;
   gap: 7px;
+}
+
+.question-card__actions,
+.question-card__edit-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.question-card__actions {
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.question-card__actions .icon-button:not(:disabled):hover {
+  background: #dce7df;
+}
+
+.question-card--editing {
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 0;
+  padding: 16px;
+  background: #f2f6f2;
+  box-shadow: inset 0 0 0 1px #bdcfc3;
+}
+
+.question-card__edit-heading {
+  color: #183a34;
+}
+
+.question-card h3,
+.question-card p,
+.question-card .option-list span {
+  overflow-wrap: anywhere;
+}
+
+.question-form {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.question-form label,
+.question-form input,
+.question-form select,
+.question-form textarea {
+  min-width: 0;
+}
+
+.question-form .form-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.question-form .form-grid {
+  align-items: start;
+}
+
+.question-form__prompt {
+  min-height: 48px;
+  field-sizing: content;
+  resize: vertical;
+}
+
+.question-form__scale {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+}
+
+@container (max-width: 550px) {
+  .question-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .question-form .question-form__scale {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .question-form__scale label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 315px) {
+  .question-form .form-actions .button {
+    width: 100%;
+    padding-inline: 6px;
+    font-size: 0.9rem;
+  }
 }
 
 .question-card__drag-hint {
@@ -5586,6 +5674,23 @@ select {
 }
 
 @media (max-width: 640px) {
+  .question-card__header {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .question-card__title {
+    flex: 1 1 130px;
+  }
+
+  .question-card__actions {
+    margin-left: auto;
+  }
+
+  .question-card--editing {
+    padding: 12px;
+  }
+
   .live-survey-host {
     grid-template-rows: auto 1fr auto;
   }

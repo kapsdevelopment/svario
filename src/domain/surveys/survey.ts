@@ -152,9 +152,11 @@ export type SurveyQuestion = {
   options: SurveyQuestionOption[];
 };
 
+export type SurveyEditorQuestion = SurveyQuestion & { updatedAt: string };
+
 export type SurveyEditor = SurveySummary & {
   sections: SurveySection[];
-  questions: SurveyQuestion[];
+  questions: SurveyEditorQuestion[];
   privacySettings: SurveyPrivacySettings | null;
   responseCount: number;
 };
@@ -171,9 +173,7 @@ export type AddSurveySectionInput = {
   description: string | null;
 };
 
-export type AddSurveyQuestionInput = {
-  surveyId: string;
-  sectionId: string | null;
+export type SurveyQuestionFields = {
   type: QuestionType;
   prompt: string;
   description: string | null;
@@ -183,6 +183,17 @@ export type AddSurveyQuestionInput = {
   scaleMax?: number | null;
   scaleVariant?: QuestionScaleVariant | null;
   optionLabels: string[];
+};
+
+export type AddSurveyQuestionInput = SurveyQuestionFields & {
+  surveyId: string;
+  sectionId: string | null;
+};
+
+export type UpdateSurveyQuestionInput = SurveyQuestionFields & {
+  surveyId: string;
+  questionId: string;
+  expectedUpdatedAt: string;
 };
 
 export type UpdateQuestionVisualizationInput = {

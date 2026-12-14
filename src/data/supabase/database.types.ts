@@ -1057,6 +1057,23 @@ export type Database = {
         }
         Returns: undefined
       }
+      update_survey_question: {
+        Args: {
+          p_survey_id: string
+          p_question_id: string
+          p_expected_updated_at: string
+          p_type: Database["public"]["Enums"]["question_type"]
+          p_prompt: string
+          p_description: string | null
+          p_is_required: boolean
+          p_allow_multiple: boolean
+          p_scale_min: number | null
+          p_scale_max: number | null
+          p_scale_variant: Database["public"]["Enums"]["question_scale_variant"] | null
+          p_options: Json
+        }
+        Returns: undefined
+      }
       update_survey_privacy_settings: {
         Args: {
           p_consent_text?: string | null

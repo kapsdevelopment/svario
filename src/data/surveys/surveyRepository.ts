@@ -19,6 +19,7 @@ import {
   type SurveyRetentionWarning,
   type SurveyLikertResult,
   type SurveyQuestion,
+  type SurveyQuestionFields,
   type SurveyQuestionOption,
   type SurveyQuestionResult,
   type SurveyResponseAnswerResult,
@@ -27,6 +28,7 @@ import {
   type SurveySection,
   type SurveySummary,
   type UpdateSurveyBasicInfoInput,
+  type UpdateSurveyQuestionInput,
   type UpdateSurveyVisibilityInput,
   type UpsertSurveyPrivacySettingsInput,
   type UpdateQuestionVisualizationInput,
@@ -252,7 +254,7 @@ export async function getSurveyEditor(surveyId: string): Promise<SurveyEditor> {
 
   const { data: questions, error: questionsError } = await client
     .from('questions')
-    .select(questionSelect)
+    .select(`${questionSelect}, updated_at`)
     .eq('survey_id', surveyId)
     .order('sort_order', { ascending: true });
 
@@ -268,9 +270,10 @@ export async function getSurveyEditor(surveyId: string): Promise<SurveyEditor> {
   return {
     ...mapSurveySummary(survey),
     sections: (sections ?? []).map(mapSection),
-    questions: (questions ?? []).map((question) =>
-      mapQuestion(question, options.get(question.id) ?? []),
-    ),
+    questions: (questions ?? []).map((question) => ({
+      ...mapQuestion(question, options.get(question.id) ?? []),
+      updatedAt: question.updated_at,
+    })),
     privacySettings,
     responseCount,
   };
@@ -574,10 +577,7 @@ export async function repeatSurveyOnce(surveyId: string): Promise<string> {
   return data;
 }
 
-export async function addSurveyQuestion(
-  input: AddSurveyQuestionInput,
-): Promise<SurveyQuestion> {
-  const client = requireSurveyClient();
+function normalizeQuestionFields(input: SurveyQuestionFields) {
   const prompt = input.prompt.trim();
 
   if (!prompt) {
@@ -604,10 +604,7 @@ export async function addSurveyQuestion(
         )
       : { scaleMin: null, scaleMax: null };
 
-  const sortOrder = await getNextQuestionSortOrder(input.surveyId);
-  const questionPayload: TablesInsert<'questions'> = {
-    survey_id: input.surveyId,
-    section_id: input.sectionId,
+  return {
     type: input.type,
     prompt,
     description: normalizeOptionalText(input.description),
@@ -616,6 +613,48 @@ export async function addSurveyQuestion(
     scale_min: scale.scaleMin,
     scale_max: scale.scaleMax,
     scale_variant: scaleVariant,
+    optionLabels,
+  };
+}
+
+export async function updateSurveyQuestion(input: UpdateSurveyQuestionInput): Promise<void> {
+  const client = requireSurveyClient();
+  const fields = normalizeQuestionFields(input);
+  const { error } = await client.rpc('update_survey_question', {
+    p_survey_id: input.surveyId,
+    p_question_id: input.questionId,
+    p_expected_updated_at: input.expectedUpdatedAt,
+    p_type: fields.type,
+    p_prompt: fields.prompt,
+    p_description: fields.description,
+    p_is_required: fields.is_required,
+    p_allow_multiple: fields.allow_multiple,
+    p_scale_min: fields.scale_min,
+    p_scale_max: fields.scale_max,
+    p_scale_variant: fields.scale_variant,
+    p_options: fields.optionLabels.map((label) => ({ label, value: createOptionValue(label) })),
+  });
+
+  if (error?.code === 'PGRST202') {
+    throw new Error(
+      'Endringene er ikke lagret. Serveren støtter ikke redigering av spørsmål ennå.',
+    );
+  }
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function addSurveyQuestion(
+  input: AddSurveyQuestionInput,
+): Promise<SurveyQuestion> {
+  const client = requireSurveyClient();
+  const { optionLabels, ...fields } = normalizeQuestionFields(input);
+  const sortOrder = await getNextQuestionSortOrder(input.surveyId);
+  const questionPayload: TablesInsert<'questions'> = {
+    survey_id: input.surveyId,
+    section_id: input.sectionId,
+    ...fields,
     sort_order: sortOrder,
     visualization_type: getDefaultQuestionVisualizationType(input.type),
     visualization_color_mode: 'muted',
