@@ -26,7 +26,7 @@ vi.mock('../../src/application/workspaces/useWorkspaces', () => ({ useWorkspaces
 const question: SurveyEditorQuestion = {
   id: 'question', surveyId: 'survey', sectionId: 'section', type: 'multiple_choice',
   updatedAt: '2026-12-01T12:00:00Z', prompt: 'Hva fungerer?', description: 'Velg svar',
-  isRequired: true, allowMultiple: true, scaleMin: null, scaleMax: null, scaleVariant: null,
+  isRequired: true, allowMultiple: true, scaleMin: null, scaleMax: null, scaleVariant: null, scaleOptOut: null,
   sortOrder: 2, visualizationType: 'pie', visualizationColorMode: 'muted',
   options: ['Team', 'Rutiner'].map((label, i) => ({
     id: String(i), label, sortOrder: i, questionId: 'question', value: label.toLowerCase(),
@@ -144,9 +144,48 @@ it.each([
     p_question_id: 'question', p_survey_id: 'survey', p_expected_updated_at: question.updatedAt,
     p_type: type, p_prompt: question.prompt, p_description: question.description,
     p_is_required: false, p_allow_multiple: false, p_options: [],
-    p_scale_variant: variant, p_scale_min: min, p_scale_max: max,
+    p_scale_variant: variant, p_scale_min: min, p_scale_max: max, p_scale_opt_out: null,
   });
   expect(getEditor).toHaveBeenCalledTimes(2);
+});
+
+it('defaults the extra option off and allows a single label when creating a rating', async () => {
+  const user = openEditor();
+  const form = within(await screen.findByRole('form', { name: 'Legg til spørsmål' }));
+  expect(form.queryByLabelText('Tillat «Vet ikke»')).toBeNull();
+  await user.selectOptions(form.getByLabelText('Spørsmålstype'), 'likert_scale');
+  expect(form.queryByLabelText('Svaralternativ uten tallverdi')).toBeNull();
+  await user.click(form.getByLabelText('Tillat «Vet ikke»'));
+  const choice = form.getByLabelText('Svaralternativ uten tallverdi');
+  expect((choice as HTMLSelectElement).value).toBe('dont_know');
+  await user.selectOptions(choice, 'Ikke relevant');
+  await user.selectOptions(form.getByLabelText('Hurtigvalg'), 'Stjerner 1-5');
+  await user.type(form.getByLabelText('Spørsmål'), 'Service?');
+  await user.click(form.getByText('Lagre spørsmål'));
+  expect(addQuestion).toHaveBeenCalledWith(expect.objectContaining({
+    scaleVariant: 'stars', scaleOptOut: 'not_applicable',
+  }));
+  expect(form.queryByLabelText('Svaralternativ uten tallverdi')).toBeNull();
+});
+
+it.each([
+  ['rename', 'no_opinion'], ['disable', null], ['change type', null],
+] as const)('edits an existing scale option: %s', async (action, expected) => {
+  const user = openEditor({ questions: [{
+    ...question, type: 'likert_scale', scaleVariant: 'nps', scaleOptOut: 'not_applicable',
+    scaleMin: 0, scaleMax: 10, allowMultiple: false, options: [],
+  }] });
+  await user.click(await screen.findByRole('button', { name: 'Rediger Hva fungerer?' }));
+  const edit = within(screen.getByRole('form', { name: 'Rediger spørsmål' }));
+  const choice = edit.getByLabelText('Svaralternativ uten tallverdi');
+  expect((choice as HTMLSelectElement).value).toBe('not_applicable');
+  if (action === 'rename') await user.selectOptions(choice, 'Ingen mening');
+  if (action === 'disable') await user.click(edit.getByLabelText('Tillat «Ikke relevant»'));
+  if (action === 'change type') await user.selectOptions(edit.getByLabelText('Spørsmålstype'), 'free_text');
+  await user.click(edit.getByText('Lagre endringer'));
+  expect(rpc).toHaveBeenCalledWith('update_survey_question', expect.objectContaining({
+    p_scale_opt_out: expected,
+  }));
 });
 
 it('validates alternatives, retains unsaved edits on failure and supports retry', async () => {

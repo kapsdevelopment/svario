@@ -1,10 +1,12 @@
 import type {
   QuestionVisualizationColorMode,
   QuestionScaleVariant,
+  ScaleValue,
   SurveyChoiceResult,
   SurveyEditor,
   SurveyPrivacySettings,
 } from '../surveys/survey';
+import { getScaleStats } from '../surveys/scaleResults';
 
 export type LiveSurveyStatus = 'lobby' | 'question' | 'closed';
 
@@ -18,7 +20,7 @@ export type LiveSurveyQuestion = {
   colorMode: QuestionVisualizationColorMode;
 } & (
   | { scaleVariant?: null; options: LiveSurveyOption[] }
-  | { scaleVariant: QuestionScaleVariant; options: Array<LiveSurveyOption & { value: number }> }
+  | { scaleVariant: QuestionScaleVariant; options: Array<LiveSurveyOption & { value: ScaleValue }> }
 );
 
 export type LiveSurveyResult = {
@@ -105,14 +107,13 @@ export function getLiveSurveyResults({ question, counts }: LiveSurveyResult) {
     count: results[index].count,
     percentage: results[index].percentage,
   }));
-  const sum = scaleResults.reduce((sum, { count, value }) => sum + count * value, 0);
   return {
     total,
     results,
     scale: {
       variant: question.scaleVariant,
       results: scaleResults,
-      average: total === 0 ? null : Number((sum / total).toFixed(1)),
+      average: getScaleStats(scaleResults).average,
     },
   };
 }

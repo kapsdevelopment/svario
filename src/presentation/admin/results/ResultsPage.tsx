@@ -29,6 +29,7 @@ import {
   ResponsiveContainer,
   Tooltip,
   XAxis,
+  type XAxisTickContentProps,
   YAxis,
 } from 'recharts';
 
@@ -45,6 +46,8 @@ import {
 import { useSurveyList } from '../../../application/surveys/useSurveyList';
 import { useSurveyResults } from '../../../application/surveys/useSurveyResults';
 import { useUpdateQuestionVisualization } from '../../../application/surveys/useUpdateQuestionVisualization';
+import { getScaleStats } from '../../../domain/surveys/scaleResults';
+import { scaleValueLabel } from '../../../domain/surveys/survey';
 import type {
   QuestionVisualizationColorMode,
   QuestionVisualizationType,
@@ -1123,85 +1126,85 @@ export function LikertResultView({
   scaleVariant: SurveyQuestionResult['question']['scaleVariant'];
   results: SurveyLikertResult[];
 }) {
+  const stats = getScaleStats(results);
+  const items = results.map(({ value, count, percentage }, index) => ({
+    id: String(value),
+    label: scaleValueLabel(value),
+    count,
+    percentage,
+    isOptOut: typeof value !== 'number',
+    color: typeof value === 'number' ? getChartColor(index, colorMode, '#4f6c5d') : '#929da1',
+  }));
+  const optOut = items.find((item) => item.isOptOut);
+  const basis = optOut ? (
+    <span>
+      Grunnlag: {stats.numericCount} svar · {optOut.label}: {optOut.count} ({optOut.percentage} %)
+    </span>
+  ) : null;
   return (
     <div className="result-layout result-layout--summary-chart">
       {scaleVariant === 'nps' ? (
-        <NpsResultSummary results={results} />
+        <div className="nps-summary">
+          <div>
+            <span>NPS</span>
+            <strong>{stats.score ?? 'Ingen'}</strong>
+          </div>
+          <div className="nps-summary__groups">
+            <span>{stats.promoters} promotører</span>
+            <span>{stats.passives} passive</span>
+            <span>{stats.detractors} kritikere</span>
+          </div>
+          {basis}
+        </div>
       ) : (
         <div className="result-average">
           <span>Gjennomsnitt</span>
           <strong>
             {average === null ? 'Ingen' : average.toLocaleString('nb-NO')}
           </strong>
+          {basis}
         </div>
       )}
       {chartType === 'bar' ? (
         <BarResultChart
           ariaLabel="Skalafordeling"
-          data={results}
-          getId={(result) => String(result.value)}
+          data={items}
+          getId={(item) => item.id}
           mutedColor="#4f6c5d"
-          xDataKey="value"
+          xDataKey="label"
           colorMode={colorMode}
         />
       ) : (
         <PieResultChart
           ariaLabel="Skalafordeling"
-          data={results.map((result) => ({
-            ...result,
-            label: String(result.value),
-          }))}
-          getId={(result) => String(result.value)}
+          data={items}
+          getId={(item) => item.id}
           mutedColor="#4f6c5d"
           colorMode={colorMode}
         />
       )}
-      <ResultBarList
-        items={results.map((result, index) => ({
-          id: String(result.value),
-          label: String(result.value),
-          count: result.count,
-          percentage: result.percentage,
-          color: getChartColor(index, colorMode, '#4f6c5d'),
-        }))}
-      />
+      <ResultBarList items={items} />
     </div>
   );
 }
 
-function NpsResultSummary({ results }: { results: SurveyLikertResult[] }) {
-  const total = results.reduce((sum, result) => sum + result.count, 0);
-  const promoters = sumNpsGroup(results, (value) => value >= 9);
-  const passives = sumNpsGroup(results, (value) => value >= 7 && value <= 8);
-  const detractors = sumNpsGroup(results, (value) => value <= 6);
-  const score =
-    total === 0 ? null : Math.round(((promoters - detractors) / total) * 100);
-
+function ScaleTick({ index, visibleTicksCount, payload, x, y, width }: XAxisTickContentProps) {
+  const compact = Number(width) / visibleTicksCount < 88;
+  const lowerLabel = compact && index === visibleTicksCount - 1;
   return (
-    <div className="nps-summary">
-      <div>
-        <span>NPS</span>
-        <strong>{score === null ? 'Ingen' : score}</strong>
-      </div>
-      <div className="nps-summary__groups">
-        <span>{promoters} promotører</span>
-        <span>{passives} passive</span>
-        <span>{detractors} kritikere</span>
-      </div>
-    </div>
+    <text
+      x={x}
+      y={Number(y) + (lowerLabel ? 27 : 11)}
+      textAnchor={lowerLabel ? 'end' : 'middle'}
+      fontSize={compact ? 12 : 14}
+      fill="#41565f"
+    >
+      {payload.value}
+    </text>
   );
 }
 
-function sumNpsGroup(
-  results: SurveyLikertResult[],
-  predicate: (value: number) => boolean,
-) {
-  return results
-    .filter((result) => predicate(result.value))
-    .reduce((sum, result) => sum + result.count, 0);
-}
-
-function BarResultChart<TData extends { count: number }>({
+function BarResultChart<TData extends { count: number; color?: string; isOptOut?: boolean }>({
   ariaLabel,
   colorMode,
   data,
@@ -1216,13 +1219,18 @@ function BarResultChart<TData extends { count: number }>({
   mutedColor: string;
   xDataKey: string;
 }) {
+  const hasOptOut = data.some((item) => item.isOptOut);
   return (
     <div className="chart-frame" aria-label={ariaLabel}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey={xDataKey} />
-          <YAxis allowDecimals={false} />
+          {hasOptOut ? (
+            <XAxis dataKey={xDataKey} tick={ScaleTick} interval={0} height={44} />
+          ) : (
+            <XAxis dataKey={xDataKey} />
+          )}
+          <YAxis allowDecimals={false} width={hasOptOut ? 42 : 60} />
           <Tooltip />
           <Bar
             animationDuration={680}
@@ -1232,7 +1240,8 @@ function BarResultChart<TData extends { count: number }>({
           >
             {data.map((result, index) => (
               <Cell
-                fill={getChartColor(index, colorMode, mutedColor)}
+                fill={result.color ?? getChartColor(index, colorMode, mutedColor)}
+                className={result.isOptOut ? 'scale-opt-out-bar' : undefined}
                 key={getId(result)}
               />
             ))}
@@ -1243,7 +1252,7 @@ function BarResultChart<TData extends { count: number }>({
   );
 }
 
-function PieResultChart<TData extends { count: number; label: string }>({
+function PieResultChart<TData extends { count: number; label: string; color?: string }>({
   ariaLabel,
   colorMode,
   data,
@@ -1282,7 +1291,7 @@ function PieResultChart<TData extends { count: number; label: string }>({
           >
             {visibleData.map((result, index) => (
               <Cell
-                fill={getChartColor(index, colorMode, mutedColor)}
+                fill={result.color ?? getChartColor(index, colorMode, mutedColor)}
                 key={getId(result)}
               />
             ))}
@@ -1659,6 +1668,7 @@ function ResultBarList({
 }: {
   items: Array<{
     color: string;
+    isOptOut?: boolean;
     id: string;
     label: string;
     count: number;
@@ -1668,7 +1678,7 @@ function ResultBarList({
   return (
     <div className="result-bar-list">
       {items.map((item) => (
-        <div className="result-bar-row" key={item.id}>
+        <div className={item.isOptOut ? 'result-bar-row result-bar-row--opt-out' : 'result-bar-row'} key={item.id}>
           <div>
             <strong>{item.label}</strong>
             <span>

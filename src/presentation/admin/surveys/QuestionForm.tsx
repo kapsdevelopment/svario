@@ -5,6 +5,8 @@ import { getUserFacingErrorMessage } from '../../../application/errors/userFacin
 import {
   questionScaleDefaults,
   questionScaleLimits,
+  scaleOptOutLabels,
+  type ScaleOptOut,
   type QuestionScaleVariant,
   type QuestionType,
   type SurveyQuestion,
@@ -33,6 +35,7 @@ export type QuestionDraft = {
   scaleMin: number;
   scaleMax: number;
   scaleVariant: QuestionScaleVariant;
+  scaleOptOut?: ScaleOptOut | null;
 };
 
 export function createQuestionDraft(question?: SurveyQuestion): QuestionDraft {
@@ -49,6 +52,7 @@ export function createQuestionDraft(question?: SurveyQuestion): QuestionDraft {
     scaleMin: question?.scaleMin ?? questionScaleDefaults.min,
     scaleMax: question?.scaleMax ?? questionScaleDefaults.max,
     scaleVariant: question?.scaleVariant ?? 'buttons',
+    scaleOptOut: question?.scaleOptOut ?? null,
   };
 }
 
@@ -120,6 +124,7 @@ export function QuestionForm({
         scaleMin: isScale ? scaleMin : null,
         scaleMax: isScale ? scaleMax : null,
         scaleVariant: isScale ? scaleVariant : null,
+        scaleOptOut: isScale ? draft.scaleOptOut ?? null : null,
         optionLabels,
       });
       setCustomScale(false);
@@ -253,6 +258,33 @@ export function QuestionForm({
           />
           Påkrevd
         </label>
+        {isScale ? (
+          <div className="question-form__opt-out">
+            <label>
+              <input
+                type="checkbox"
+                checked={Boolean(draft.scaleOptOut)}
+                disabled={locked}
+                onChange={(event) => change({ scaleOptOut: event.target.checked ? 'dont_know' : null })}
+              />
+              <span className={draft.scaleOptOut ? 'sr-only' : undefined}>
+                Tillat «{scaleOptOutLabels[draft.scaleOptOut ?? 'dont_know']}»
+              </span>
+            </label>
+            {draft.scaleOptOut ? (
+              <select
+                aria-label="Svaralternativ uten tallverdi"
+                value={draft.scaleOptOut}
+                disabled={locked}
+                onChange={(event) => change({ scaleOptOut: event.target.value as ScaleOptOut })}
+              >
+                {Object.entries(scaleOptOutLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            ) : null}
+          </div>
+        ) : null}
         {isChoice ? (
           <label>
             <input

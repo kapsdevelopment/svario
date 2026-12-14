@@ -142,6 +142,7 @@ export type Database = {
           free_text: string | null
           id: string
           likert_value: number | null
+          scale_opt_out: Database["public"]["Enums"]["scale_opt_out"] | null
           question_id: string
           response_id: string
         }
@@ -150,6 +151,7 @@ export type Database = {
           free_text?: string | null
           id?: string
           likert_value?: number | null
+          scale_opt_out?: Database["public"]["Enums"]["scale_opt_out"] | null
           question_id: string
           response_id: string
         }
@@ -158,6 +160,7 @@ export type Database = {
           free_text?: string | null
           id?: string
           likert_value?: number | null
+          scale_opt_out?: Database["public"]["Enums"]["scale_opt_out"] | null
           question_id?: string
           response_id?: string
         }
@@ -292,6 +295,7 @@ export type Database = {
           scale_max: number | null
           scale_min: number | null
           scale_variant: Database["public"]["Enums"]["question_scale_variant"] | null
+          scale_opt_out: Database["public"]["Enums"]["scale_opt_out"] | null
           section_id: string | null
           sort_order: number
           survey_id: string
@@ -310,6 +314,7 @@ export type Database = {
           scale_max?: number | null
           scale_min?: number | null
           scale_variant?: Database["public"]["Enums"]["question_scale_variant"] | null
+          scale_opt_out?: Database["public"]["Enums"]["scale_opt_out"] | null
           section_id?: string | null
           sort_order?: number
           survey_id: string
@@ -328,6 +333,7 @@ export type Database = {
           scale_max?: number | null
           scale_min?: number | null
           scale_variant?: Database["public"]["Enums"]["question_scale_variant"] | null
+          scale_opt_out?: Database["public"]["Enums"]["scale_opt_out"] | null
           section_id?: string | null
           sort_order?: number
           survey_id?: string
@@ -1070,6 +1076,7 @@ export type Database = {
           p_scale_min: number | null
           p_scale_max: number | null
           p_scale_variant: Database["public"]["Enums"]["question_scale_variant"] | null
+          p_scale_opt_out?: Database["public"]["Enums"]["scale_opt_out"] | null
           p_options: Json
         }
         Returns: undefined
@@ -1167,6 +1174,7 @@ export type Database = {
         | "likert_1_5"
         | "likert_scale"
       question_scale_variant: "buttons" | "stars" | "nps"
+      scale_opt_out: "dont_know" | "not_applicable" | "no_opinion"
       question_visualization_color_mode: "muted" | "colorful"
       question_visualization_type: "bar" | "pie" | "word_cloud" | "list"
       survey_legal_basis:
@@ -1326,6 +1334,7 @@ export const Constants = {
         "likert_scale",
       ],
       question_scale_variant: ["buttons", "stars", "nps"],
+      scale_opt_out: ["dont_know", "not_applicable", "no_opinion"],
       question_visualization_color_mode: ["muted", "colorful"],
       question_visualization_type: ["bar", "pie", "word_cloud", "list"],
       survey_legal_basis: [

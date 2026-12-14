@@ -1,4 +1,5 @@
 import { unparse } from 'papaparse';
+import { scaleValueLabel } from '../../domain/surveys/survey';
 
 import type {
   SurveyQuestion,
@@ -72,6 +73,7 @@ function formatResponseAnswer(
   }
 
   if (question.type === 'likert_scale') {
+    if (answer.scaleOptOut) return scaleValueLabel(answer.scaleOptOut);
     return answer.likertValue === null ? '' : String(answer.likertValue);
   }
 

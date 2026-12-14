@@ -138,6 +138,82 @@ set local role authenticated;
 select pg_temp.expect_locked();
 rollback to before_live;
 
+savepoint before_scale;
+set local role authenticated;
+select public.update_survey_question(
+  '30000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001',
+  now(), 'likert_scale', 'Anbefaling', null, true, false, 0, 10, 'nps', '[]', 'dont_know'
+);
+do $$
+declare
+  copy_id uuid := public.repeat_survey_once('30000000-0000-0000-0000-000000000001');
+begin
+  assert exists (select 1 from public.questions where survey_id = copy_id and scale_opt_out = 'dont_know');
+end;
+$$;
+select public.publish_survey('30000000-0000-0000-0000-000000000001');
+set local role anon;
+set local request.jwt.claim.sub = '';
+do $$
+declare
+  answer jsonb;
+begin
+  assert exists (select 1 from public.questions where id = '50000000-0000-0000-0000-000000000001'
+    and scale_opt_out = 'dont_know');
+  for answer in select value from jsonb_array_elements('[
+    {"scaleOptOut":"not_applicable"},
+    {"scaleOptOut":"dont_know","likertValue":0},
+    {"scaleOptOut":"dont_know","freeText":"Invalid"}
+  ]') loop
+    begin
+      perform public.submit_survey_response('test-question-edit', jsonb_build_array(
+        answer || '{"questionId":"50000000-0000-0000-0000-000000000001"}'::jsonb));
+      raise exception 'Invalid opt-out accepted';
+    exception when raise_exception then
+      if sqlerrm not like 'Ugyldig svaralternativ%' then raise; end if;
+    end;
+  end loop;
+end;
+$$;
+select public.submit_survey_response('test-question-edit',
+  '[{"questionId":"50000000-0000-0000-0000-000000000001","scaleOptOut":"dont_know"}]');
+select public.submit_survey_response('test-question-edit',
+  '[{"questionId":"50000000-0000-0000-0000-000000000001","likertValue":0}]');
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+do $$
+declare
+  qid uuid := '50000000-0000-0000-0000-000000000001';
+  session_id uuid;
+  options jsonb;
+begin
+  assert (select count(*) from public.answers where question_id = qid) = 2;
+  assert exists (select 1 from public.answers where question_id = qid and scale_opt_out = 'dont_know'
+    and likert_value is null);
+  assert exists (select 1 from public.answers where question_id = qid and scale_opt_out is null
+    and likert_value = 0);
+  session_id := public.start_live_survey('30000000-0000-0000-0000-000000000001');
+  options := public.advance_live_survey(session_id, -1, false) #> '{results,0,question,options}';
+  assert jsonb_array_length(options) = 12;
+  assert options #>> '{11,value}' = 'dont_know';
+  perform set_config('test.live_session_id', session_id::text, true);
+end;
+$$;
+set local role anon;
+set local request.jwt.claim.sub = '';
+do $$
+declare
+  session_id uuid := current_setting('test.live_session_id')::uuid;
+  voter uuid := gen_random_uuid();
+  question jsonb := public.get_live_survey_status(session_id, voter) -> 'question';
+  option_id uuid := (question #>> '{options,11,id}')::uuid;
+begin
+  assert public.submit_live_survey_vote(session_id, 0, (question->>'id')::uuid, option_id, voter) = option_id;
+  assert public.get_live_survey_status(session_id, voter)->>'selectedOptionId' = option_id::text;
+end;
+$$;
+rollback to before_scale;
+
 set local role authenticated;
 select public.publish_survey('30000000-0000-0000-0000-000000000001');
 select pg_temp.expect_locked();

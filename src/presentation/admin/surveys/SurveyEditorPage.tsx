@@ -46,6 +46,7 @@ import { useUpdateSurveyVisibility } from '../../../application/surveys/useUpdat
 import { useWorkspaces } from '../../../application/workspaces/useWorkspaces';
 import {
   questionScaleDefaults,
+  scaleOptOutLabels,
   type SurveyEditorQuestion,
   type SurveyQuestionFields,
   type SurveyLegalBasis,
@@ -2322,6 +2323,7 @@ function QuestionCard({
           {question.type === 'likert_scale' ? (
             <span>{formatQuestionScale(question)}</span>
           ) : null}
+          {question.scaleOptOut ? <span>{scaleOptOutLabels[question.scaleOptOut]}</span> : null}
           {question.allowMultiple ? <span>Flere valg</span> : null}
         </div>
         {question.options.length > 0 ? (
@@ -3008,6 +3010,7 @@ function isSurveyEditorLocalDraftMeaningful(
     draft.question.scaleMin !== questionScaleDefaults.min ||
     draft.question.scaleMax !== questionScaleDefaults.max ||
     draft.question.scaleVariant !== 'buttons' ||
+    Boolean(draft.question.scaleOptOut) ||
     draft.question.sectionId !== null ||
     draft.question.type !== 'multiple_choice';
 
@@ -3085,7 +3088,9 @@ function isSurveyEditorLocalDraftQuestion(
     typeof value.optionText === 'string' &&
     typeof value.scaleMin === 'number' &&
     typeof value.scaleMax === 'number' &&
-    isQuestionScaleVariant(value.scaleVariant)
+    isQuestionScaleVariant(value.scaleVariant) &&
+    (value.scaleOptOut == null ||
+      (typeof value.scaleOptOut === 'string' && Object.hasOwn(scaleOptOutLabels, value.scaleOptOut)))
   );
 }
 

@@ -1,4 +1,6 @@
 import { jsPDF } from 'jspdf';
+import { scaleValueLabel } from '../../domain/surveys/survey';
+import { exportColors, formatLikertSummary } from './exportSurveyResultsShared';
 
 import {
   buildFreeTextWordCloud,
@@ -1460,51 +1462,6 @@ function getQuestionTypeLabel(question: SurveyQuestionResult['question']) {
   return questionTypeLabel.likert_scale;
 }
 
-function formatLikertSummary(
-  results: SurveyLikertResult[],
-  average: number | null,
-  scaleVariant: SurveyQuestionResult['question']['scaleVariant'],
-) {
-  if (scaleVariant !== 'nps') {
-    return `Gjennomsnitt: ${
-      average === null ? 'Ingen svar' : average.toLocaleString('nb-NO')
-    }`;
-  }
-
-  const summary = calculateNpsSummary(results);
-
-  if (summary.score === null) {
-    return 'NPS: Ingen svar';
-  }
-
-  return `NPS: ${summary.score} (${summary.promoters} promotører, ${summary.passives} passive, ${summary.detractors} kritikere)`;
-}
-
-function calculateNpsSummary(results: SurveyLikertResult[]) {
-  const total = results.reduce((sum, result) => sum + result.count, 0);
-  const promoters = sumNpsGroup(results, (value) => value >= 9);
-  const passives = sumNpsGroup(results, (value) => value >= 7 && value <= 8);
-  const detractors = sumNpsGroup(results, (value) => value <= 6);
-  const score =
-    total === 0 ? null : Math.round(((promoters - detractors) / total) * 100);
-
-  return {
-    detractors,
-    passives,
-    promoters,
-    score,
-  };
-}
-
-function sumNpsGroup(
-  results: SurveyLikertResult[],
-  predicate: (value: number) => boolean,
-) {
-  return results
-    .filter((result) => predicate(result.value))
-    .reduce((sum, result) => sum + result.count, 0);
-}
-
 function toChoiceDistributionItems(
   results: SurveyChoiceResult[],
   colorMode: QuestionVisualizationColorMode,
@@ -1524,10 +1481,12 @@ function toLikertDistributionItems(
   colorMode: QuestionVisualizationColorMode,
 ) {
   return results.map((result, index) => ({
-    color: getChartColor(index, colorMode, colors.moss),
+    color: typeof result.value === 'number'
+      ? getChartColor(index, colorMode, colors.moss)
+      : `#${exportColors.optOut}`,
     count: result.count,
     id: String(result.value),
-    label: String(result.value),
+    label: scaleValueLabel(result.value),
     percentage: result.percentage,
   }));
 }

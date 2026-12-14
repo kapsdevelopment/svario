@@ -9,6 +9,7 @@ import { useRespondentBranding } from '../../../application/workspaces/useRespon
 import {
   getQuestionScaleValues,
   type PublishedSurvey,
+  type ScaleValue,
   type SurveyQuestion,
   type SurveySection,
   type SubmitSurveyAnswerInput,
@@ -327,7 +328,7 @@ function RespondentQuestion({
 
 type DraftAnswer = {
   freeText: string;
-  likertValue: number | null;
+  likertValue: ScaleValue | null;
   optionIds: string[];
 };
 
@@ -374,7 +375,9 @@ function buildSubmitAnswers(
         return missingRequiredAnswer(question);
       }
 
-      if (answer.likertValue !== null) {
+      if (typeof answer.likertValue === 'string') {
+        submitAnswers.push({ questionId: question.id, scaleOptOut: answer.likertValue });
+      } else if (answer.likertValue !== null) {
         submitAnswers.push({
           questionId: question.id,
           likertValue: answer.likertValue,

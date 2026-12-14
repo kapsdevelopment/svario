@@ -21,6 +21,7 @@ import {
   type FreeTextWordCloudItem,
 } from './buildFreeTextWordCloud';
 import { createFreeTextWordCloudImage } from './createFreeTextWordCloudImage';
+import { scaleValueLabel } from '../../domain/surveys/survey';
 import {
   createSurveyResultsExportFileName,
   exportColors,
@@ -321,7 +322,7 @@ class DocxReportWriter {
       createTable(
         ['Verdi', 'Svar', 'Andel'],
         results.map((result) => [
-          String(result.value),
+          scaleValueLabel(result.value),
           String(result.count),
           formatPercentage(result.percentage),
         ]),

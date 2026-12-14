@@ -1,4 +1,5 @@
 import pptxgen from 'pptxgenjs';
+import { scaleValueLabel } from '../../domain/surveys/survey';
 
 import {
   buildFreeTextWordCloud,
@@ -298,6 +299,7 @@ class PptxReportWriter {
         bold: true,
         color: exportColors.pine,
         fontSize: 15,
+        fit: 'shrink',
         h: 0.35,
         margin: 0,
         w: 7.8,
@@ -328,7 +330,7 @@ class PptxReportWriter {
     const chartX = 0.85;
     const chartY = startY;
     const chartW = 7.1;
-    const chartH = 4.25;
+    const chartH = Math.min(4.25, 6.9 - startY);
     const maxCount = Math.max(1, ...items.map((item) => item.count));
     const rowGap = 0.09;
     const rowH = Math.min(0.45, (chartH - rowGap * (items.length - 1)) / items.length);
@@ -381,12 +383,14 @@ class PptxReportWriter {
       });
     });
 
-    this.addDistributionList(currentSlide, items);
+    this.addDistributionList(currentSlide, items, startY);
   }
 
-  private addDistributionList(currentSlide: Slide, items: DistributionItem[]) {
+  private addDistributionList(currentSlide: Slide, items: DistributionItem[], startY: number) {
     const x = 8.35;
-    let y = 2.05;
+    let y = startY;
+    const visible = items.slice(0, 12);
+    const step = Math.min(0.38, (6.9 - startY) / visible.length);
 
     currentSlide.addText('Fordeling', {
       bold: true,
@@ -396,10 +400,10 @@ class PptxReportWriter {
       margin: 0,
       w: 3.9,
       x,
-      y: 1.62,
+      y: startY - 0.43,
     });
 
-    items.slice(0, 10).forEach((item) => {
+    visible.forEach((item) => {
       currentSlide.addShape(this.pptx.ShapeType.rect, {
         fill: { color: item.color },
         h: 0.13,
@@ -428,7 +432,7 @@ class PptxReportWriter {
         y,
         align: 'right',
       });
-      y += 0.38;
+      y += step;
     });
   }
 
@@ -814,10 +818,12 @@ function toLikertDistributionItems(
   colorMode: QuestionVisualizationColorMode,
 ) {
   return results.map((result, index) => ({
-    color: getChartColor(index, colorMode, exportColors.moss),
+    color: typeof result.value === 'number'
+      ? getChartColor(index, colorMode, exportColors.moss)
+      : exportColors.optOut,
     count: result.count,
     id: String(result.value),
-    label: String(result.value),
+    label: scaleValueLabel(result.value),
     percentage: result.percentage,
   }));
 }

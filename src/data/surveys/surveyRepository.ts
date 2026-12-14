@@ -33,6 +33,7 @@ import {
   type UpsertSurveyPrivacySettingsInput,
   type UpdateQuestionVisualizationInput,
 } from '../../domain/surveys/survey';
+import { getScaleStats } from '../../domain/surveys/scaleResults';
 import { publicSupabase, supabase } from '../supabase/client';
 import type { Json, Tables, TablesInsert, TablesUpdate } from '../supabase/database.types';
 
@@ -69,6 +70,7 @@ type QuestionRow = Pick<
   | 'scale_min'
   | 'scale_max'
   | 'scale_variant'
+  | 'scale_opt_out'
   | 'sort_order'
   | 'visualization_type'
   | 'visualization_color_mode'
@@ -123,7 +125,7 @@ type ListMySurveysInput = {
 
 type AnswerRow = Pick<
   Tables<'answers'>,
-  'id' | 'response_id' | 'question_id' | 'free_text' | 'likert_value'
+  'id' | 'response_id' | 'question_id' | 'free_text' | 'likert_value' | 'scale_opt_out'
 >;
 
 type AnswerOptionRow = Pick<
@@ -137,11 +139,11 @@ const surveyPrivacySettingsSelect =
   'survey_id, enabled, personal_data_expected, controller_name, controller_contact, purpose, legal_basis, legal_basis_note, consent_text, retention_days, retention_action, respondent_notice, created_at, updated_at';
 const sectionSelect = 'id, survey_id, title, description, sort_order';
 const questionSelect =
-  'id, survey_id, section_id, type, prompt, description, is_required, allow_multiple, scale_min, scale_max, scale_variant, sort_order, visualization_type, visualization_color_mode';
+  'id, survey_id, section_id, type, prompt, description, is_required, allow_multiple, scale_min, scale_max, scale_variant, scale_opt_out, sort_order, visualization_type, visualization_color_mode';
 const questionOptionSelect = 'id, question_id, label, value, sort_order';
 const surveyResponseSelect =
   'id, survey_id, response_mode, respondent_name, respondent_email, submitted_at';
-const answerSelect = 'id, response_id, question_id, free_text, likert_value';
+const answerSelect = 'id, response_id, question_id, free_text, likert_value, scale_opt_out';
 const answerOptionSelect = 'answer_id, option_id';
 
 export async function listMySurveys(
@@ -480,6 +482,7 @@ export async function submitSurveyResponse(
       questionId: answer.questionId,
       freeText: answer.freeText ?? null,
       likertValue: answer.likertValue ?? null,
+      ...(answer.scaleOptOut ? { scaleOptOut: answer.scaleOptOut } : {}),
       optionIds: answer.optionIds ?? [],
     })) as Json,
     p_respondent_name: normalizeOptionalText(input.respondentName),
@@ -613,6 +616,7 @@ function normalizeQuestionFields(input: SurveyQuestionFields) {
     scale_min: scale.scaleMin,
     scale_max: scale.scaleMax,
     scale_variant: scaleVariant,
+    scale_opt_out: input.type === 'likert_scale' ? input.scaleOptOut ?? null : null,
     optionLabels,
   };
 }
@@ -632,6 +636,7 @@ export async function updateSurveyQuestion(input: UpdateSurveyQuestionInput): Pr
     p_scale_min: fields.scale_min,
     p_scale_max: fields.scale_max,
     p_scale_variant: fields.scale_variant,
+    p_scale_opt_out: fields.scale_opt_out,
     p_options: fields.optionLabels.map((label) => ({ label, value: createOptionValue(label) })),
   });
 
@@ -872,6 +877,7 @@ function mapQuestion(
         ? mapQuestionScaleVariant(row.scale_variant)
         : null,
     sortOrder: row.sort_order,
+    scaleOptOut: row.scale_opt_out,
     visualizationType: mapQuestionVisualizationType(
       row.visualization_type,
       type,
@@ -1036,6 +1042,7 @@ function buildQuestionResults(
     const questionAnswers = answersByQuestion.get(question.id) ?? [];
     const answeredCount = questionAnswers.length;
     const skippedCount = Math.max(0, responses.length - answeredCount);
+    const likertResults = buildLikertResults(question, questionAnswers);
 
     return {
       question,
@@ -1046,8 +1053,8 @@ function buildQuestionResults(
         questionAnswers,
         answerOptionsByAnswer,
       ),
-      likertAverage: buildLikertAverage(questionAnswers),
-      likertResults: buildLikertResults(question, questionAnswers),
+      likertAverage: getScaleStats(likertResults).average,
+      likertResults,
       freeTextResults: buildFreeTextResults(questionAnswers, responseById),
     };
   });
@@ -1083,6 +1090,7 @@ function mapResponseAnswer(
     questionId: answer.question_id,
     freeText: answer.free_text,
     likertValue: answer.likert_value,
+    scaleOptOut: answer.scale_opt_out,
     optionIds: answerOptions.map((answerOption) => answerOption.option_id),
   };
 }
@@ -1121,19 +1129,6 @@ function buildChoiceResults(
   });
 }
 
-function buildLikertAverage(answers: AnswerRow[]) {
-  const values = answers
-    .map((answer) => answer.likert_value)
-    .filter((value): value is number => value !== null);
-
-  if (values.length === 0) {
-    return null;
-  }
-
-  const sum = values.reduce((currentSum, value) => currentSum + value, 0);
-  return Number((sum / values.length).toFixed(1));
-}
-
 function buildLikertResults(
   question: SurveyQuestion,
   answers: AnswerRow[],
@@ -1142,9 +1137,7 @@ function buildLikertResults(
     return [];
   }
 
-  const values = answers
-    .map((answer) => answer.likert_value)
-    .filter((value): value is number => value !== null);
+  const values = answers.map((answer) => answer.likert_value ?? answer.scale_opt_out);
 
   return getQuestionScaleValues(question).map((value) => {
     const count = values.filter((answerValue) => answerValue === value).length;

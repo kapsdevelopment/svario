@@ -20,6 +20,19 @@ export type QuestionType = 'multiple_choice' | 'free_text' | 'likert_scale';
 
 export type QuestionScaleVariant = 'buttons' | 'stars' | 'nps';
 
+export const scaleOptOutLabels = {
+  dont_know: 'Vet ikke',
+  not_applicable: 'Ikke relevant',
+  no_opinion: 'Ingen mening',
+} as const;
+
+export type ScaleOptOut = keyof typeof scaleOptOutLabels;
+export type ScaleValue = number | ScaleOptOut;
+
+export function scaleValueLabel(value: ScaleValue) {
+  return typeof value === 'number' ? String(value) : scaleOptOutLabels[value];
+}
+
 export type QuestionVisualizationType = 'bar' | 'pie' | 'word_cloud' | 'list';
 
 export type QuestionVisualizationColorMode = 'muted' | 'colorful';
@@ -146,6 +159,7 @@ export type SurveyQuestion = {
   scaleMin: number | null;
   scaleMax: number | null;
   scaleVariant: QuestionScaleVariant | null;
+  scaleOptOut: ScaleOptOut | null;
   sortOrder: number;
   visualizationType: QuestionVisualizationType;
   visualizationColorMode: QuestionVisualizationColorMode;
@@ -182,6 +196,7 @@ export type SurveyQuestionFields = {
   scaleMin?: number | null;
   scaleMax?: number | null;
   scaleVariant?: QuestionScaleVariant | null;
+  scaleOptOut?: ScaleOptOut | null;
   optionLabels: string[];
 };
 
@@ -221,6 +236,7 @@ export type SubmitSurveyAnswerInput = {
   questionId: string;
   freeText?: string | null;
   likertValue?: number | null;
+  scaleOptOut?: ScaleOptOut | null;
   optionIds?: string[];
 };
 
@@ -241,7 +257,7 @@ export type SurveyChoiceResult = {
 };
 
 export type SurveyLikertResult = {
-  value: number;
+  value: ScaleValue;
   count: number;
   percentage: number;
 };
@@ -258,6 +274,7 @@ export type SurveyResponseAnswerResult = {
   questionId: string;
   freeText: string | null;
   likertValue: number | null;
+  scaleOptOut: ScaleOptOut | null;
   optionIds: string[];
 };
 
@@ -288,12 +305,14 @@ export type SurveyResults = SurveySummary & {
 };
 
 export function getQuestionScaleValues(
-  question: Pick<SurveyQuestion, 'scaleMax' | 'scaleMin'>,
+  question: Pick<SurveyQuestion, 'scaleMax' | 'scaleMin' | 'scaleOptOut'>,
 ) {
-  return createScaleValues(
+  const values: ScaleValue[] = createScaleValues(
     question.scaleMin ?? questionScaleDefaults.min,
     question.scaleMax ?? questionScaleDefaults.max,
   );
+  if (question.scaleOptOut) values.push(question.scaleOptOut);
+  return values;
 }
 
 export function createScaleValues(scaleMin: number, scaleMax: number) {

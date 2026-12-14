@@ -1,13 +1,13 @@
-import type { QuestionScaleVariant } from '../../../domain/surveys/survey';
+import { scaleValueLabel, type QuestionScaleVariant, type ScaleValue } from '../../../domain/surveys/survey';
 
 type SurveyScaleInputProps = {
   disabled: boolean;
   name: string;
-  onChange: (value: number) => void;
+  onChange: (value: ScaleValue) => void;
   prompt: string;
   required?: boolean;
-  selectedValue: number | null;
-  values: number[];
+  selectedValue: ScaleValue | null;
+  values: ScaleValue[];
   variant: QuestionScaleVariant | null;
 };
 
@@ -28,14 +28,16 @@ export function SurveyScaleInput({
   variant,
 }: SurveyScaleInputProps) {
   const className = scaleClasses[variant ?? 'buttons'];
+  const ratings = values.filter((value): value is number => typeof value === 'number');
+  const optOut = values.find((value) => typeof value === 'string');
 
   return (
     <fieldset className={className}>
       <legend className="sr-only">{prompt}</legend>
       <div className={`${className}__options`}>
-        {values.map((value) => {
+        {ratings.map((value) => {
           const isSelected = variant === 'stars'
-            ? selectedValue !== null && value <= selectedValue
+            ? typeof selectedValue === 'number' && value <= selectedValue
             : variant === 'nps' && value === selectedValue;
           return (
             <label className={isSelected ? 'is-selected' : undefined} key={value}>
@@ -63,6 +65,20 @@ export function SurveyScaleInput({
           <span>Lite sannsynlig</span>
           <span>Svært sannsynlig</span>
         </div>
+      ) : null}
+      {optOut ? (
+        <label className="scale-opt-out">
+          <input
+            type="radio"
+            name={name}
+            value={optOut}
+            checked={selectedValue === optOut}
+            disabled={disabled}
+            required={required}
+            onChange={() => onChange(optOut)}
+          />
+          <span>{scaleValueLabel(optOut)}</span>
+        </label>
       ) : null}
     </fieldset>
   );

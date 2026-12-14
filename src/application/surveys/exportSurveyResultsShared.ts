@@ -1,3 +1,4 @@
+import { getScaleStats } from '../../domain/surveys/scaleResults';
 import type {
   SurveyLikertResult,
   SurveyQuestionResult,
@@ -9,6 +10,7 @@ export const exportColors = {
   pine: '183a34',
   moss: '4f6c5d',
   muted: '607681',
+  optOut: '929da1',
   line: 'd9d3c7',
   paper: 'fffdf8',
   soft: 'f3f0e8',
@@ -74,35 +76,17 @@ export function formatLikertSummary(
   average: number | null,
   scaleVariant: SurveyQuestionResult['question']['scaleVariant'],
 ) {
-  if (scaleVariant !== 'nps') {
-    return `Gjennomsnitt: ${
-      average === null ? 'Ingen svar' : average.toLocaleString('nb-NO')
-    }`;
+  const { numericCount, score, promoters, passives, detractors } = getScaleStats(results);
+  const hasOptOut = results.some(({ value }) => typeof value !== 'number');
+  const basis = hasOptOut ? ` · Grunnlag: ${numericCount} svar` : '';
+  if (numericCount === 0) {
+    const metric = scaleVariant === 'nps' ? 'NPS' : 'Gjennomsnitt';
+    return `${metric}: ${hasOptOut ? 'Ingen tallfestede svar' : 'Ingen svar'}`;
   }
-
-  const summary = calculateNpsSummary(results);
-
-  if (summary.score === null) {
-    return 'NPS: Ingen svar';
+  if (scaleVariant === 'nps') {
+    return `NPS: ${score} (${promoters} promotører, ${passives} passive, ${detractors} kritikere)${basis}`;
   }
-
-  return `NPS: ${summary.score} (${summary.promoters} promotører, ${summary.passives} passive, ${summary.detractors} kritikere)`;
-}
-
-export function calculateNpsSummary(results: SurveyLikertResult[]) {
-  const total = results.reduce((sum, result) => sum + result.count, 0);
-  const promoters = sumNpsGroup(results, (value) => value >= 9);
-  const passives = sumNpsGroup(results, (value) => value >= 7 && value <= 8);
-  const detractors = sumNpsGroup(results, (value) => value <= 6);
-  const score =
-    total === 0 ? null : Math.round(((promoters - detractors) / total) * 100);
-
-  return {
-    detractors,
-    passives,
-    promoters,
-    score,
-  };
+  return `Gjennomsnitt: ${average?.toLocaleString('nb-NO') ?? 'Ingen svar'}${basis}`;
 }
 
 export function formatSurveyWindow(
@@ -149,15 +133,6 @@ export function sanitizeFileNamePart(value: string) {
     .replace(/-+$/g, '');
 
   return normalizedValue || 'svario';
-}
-
-function sumNpsGroup(
-  results: SurveyLikertResult[],
-  predicate: (value: number) => boolean,
-) {
-  return results
-    .filter((result) => predicate(result.value))
-    .reduce((sum, result) => sum + result.count, 0);
 }
 
 function formatDateStamp(value: Date) {
