@@ -26,11 +26,13 @@ export function LiveSurveyPanel({
   survey: SurveyEditor;
 }) {
   const navigate = useNavigate();
-  const sessions = useLiveSurveySessions(survey.id);
+  const hasText = survey.questions.some(({ type }) => type === 'free_text');
+  const sessions = useLiveSurveySessions(survey.id, survey.liveOnly && hasText);
   const start = useStartLiveSurvey(survey.id, prepare);
   const [moderateText, setModerateText] = useState(true);
-  const hasText = survey.questions.some(({ type }) => type === 'free_text');
-  const active = sessions.data?.find(({ status }) => status !== 'closed');
+  // A cached session can have closed on a different device since the last visit.
+  const ready = sessions.isFetchedAfterMount && sessions.isSuccess;
+  const active = ready ? sessions.data.find(({ status }) => status !== 'closed') : undefined;
   const history = sessions.data?.filter(({ status }) => status === 'closed') ?? [];
   const eligibilityIssue = getLiveSurveyEligibilityIssue(survey) ?? issue;
 
@@ -49,14 +51,14 @@ export function LiveSurveyPanel({
           ) : (
             <button
               className="button button--primary"
-              disabled={Boolean(eligibilityIssue) || start.isPending || sessions.isPending}
+              disabled={Boolean(eligibilityIssue) || start.isPending || !ready}
               onClick={() => start.mutate(moderateText, {
                 onSuccess: (id) => navigate(routes.liveSurveyHost(id)),
               })}
               type="button"
             >
               <Play size={18} aria-hidden="true" />
-              {start.isPending ? 'Klargjør…' : 'Start liveøkt'}
+              {start.isPending ? 'Klargjør…' : !ready && !sessions.isError ? 'Henter liveøkter…' : 'Start liveøkt'}
             </button>
           )}
         </div>
@@ -77,7 +79,7 @@ export function LiveSurveyPanel({
             Moderer ordsky
           </Link>
         </div>
-      ) : !active && hasText ? (
+      ) : ready && !active && hasText ? (
         <div className="live-text-settings">
           <div className="checkbox-row">
             <label>
@@ -94,6 +96,11 @@ export function LiveSurveyPanel({
       {start.isError || sessions.isError ? (
         <div className="form-alert form-alert--error" role="alert">
           {getUserFacingErrorMessage(start.error ?? sessions.error, 'Kunne ikke laste liveøkten. Prøv igjen.')}
+          {sessions.isError ? (
+            <button type="button" className="button button--secondary" onClick={() => void sessions.refetch()}>
+              Prøv igjen
+            </button>
+          ) : null}
         </div>
       ) : null}
       {history.length > 0 ? (

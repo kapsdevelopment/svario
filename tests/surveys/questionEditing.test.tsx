@@ -33,7 +33,10 @@ const question: SurveyEditorQuestion = {
   })),
 };
 
-function openEditor(overrides: Partial<SurveyEditor> = {}) {
+function openEditor(
+  overrides: Partial<SurveyEditor> = {},
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }),
+) {
   const survey: SurveyEditor = {
     id: 'survey', title: 'Test', ownerAccountId: 'owner', status: 'draft', responseCount: 0,
     description: null, slug: 'test', privacySettings: null, responseMode: 'anonymous',
@@ -43,7 +46,6 @@ function openEditor(overrides: Partial<SurveyEditor> = {}) {
     questions: [question], ...overrides,
   };
   getEditor.mockResolvedValue(survey);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/survey']}>
@@ -61,6 +63,24 @@ beforeEach(() => {
   localStorage.clear();
 });
 afterEach(cleanup);
+
+it('waits for the current room before linking to moderation when returning to the editor', async () => {
+  const client = new QueryClient();
+  const previous = { id: 'first', status: 'question', moderateText: true };
+  client.setQueryData(['live', 'sessions', 'survey', 'owner'], [previous]);
+  const refresh = Promise.withResolvers<unknown>();
+  rpc.mockReturnValueOnce(refresh.promise);
+  openEditor({
+    liveOnly: true, status: 'published',
+    questions: [{ ...question, type: 'free_text', allowMultiple: false, options: [] }],
+  }, client);
+  await waitFor(() => expect(rpc).toHaveBeenCalledWith('list_live_survey_sessions', { p_survey_id: 'survey' }));
+  expect(screen.queryByRole('link', { name: 'Moderer ordsky' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Åpne liveøkt' })).toBeNull();
+  refresh.resolve({ data: [{ ...previous, id: 'second', moderateText: false }], error: null });
+  const link = await screen.findByRole('link', { name: 'Moderer ordsky' });
+  expect(link.getAttribute('href')).toBe('/live/second/moderate');
+});
 
 it('shows the question count once under the questions heading', async () => {
   openEditor({ questions: [question, { ...question, id: 'second', prompt: 'Test likert' }] });

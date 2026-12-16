@@ -23,11 +23,13 @@ const sessionsKey = (surveyId: string, accountId: string | undefined) =>
 const participantKey = (sessionId: string, voterKey: string) =>
   ['live', 'participant', sessionId, voterKey] as const;
 
-export function useLiveSurveySessions(surveyId: string) {
+export function useLiveSurveySessions(surveyId: string, watchForRoom: boolean) {
   const { account } = useAuth();
   return useQuery({
     queryKey: sessionsKey(surveyId, account?.id),
     queryFn: () => listLiveSurveySessions(surveyId),
+    // The host may start a new room while the moderator has the editor open.
+    refetchInterval: watchForRoom ? 5000 : false,
   });
 }
 
