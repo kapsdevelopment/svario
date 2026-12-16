@@ -33,7 +33,7 @@ async function signUp() {
   return user;
 }
 
-async function createSurvey(owner, draftOptions = {}) {
+async function createSurvey(owner, draftOptions = {}, scaleOptions = {}) {
   const survey = await read(owner.rpc('create_survey_draft', {
     p_title: 'Liveøkt – automatisert test',
     p_slug: `live-test-${randomUUID()}`,
@@ -45,6 +45,7 @@ async function createSurvey(owner, draftOptions = {}) {
     {
       survey_id: survey.id, type: 'likert_scale', prompt: 'Hvordan gikk det?', sort_order: 1,
       scale_min: 1, scale_max: 5, scale_variant: 'buttons',
+      ...scaleOptions,
     },
   ]).select('id, sort_order').order('sort_order'));
   choice.options = await read(owner.from('question_options').insert([
@@ -415,4 +416,140 @@ test('50 anonymous browsers vote in a live survey with single-choice and Likert 
   const ordinary = await read(owner.from('survey_responses').select('id').eq('survey_id', survey.id));
   assert.equal(ordinary.length, 0);
   t.diagnostic(`50 simultaneous voters. Local p95 status read: ${percentile95(pollTimes)} ms. Local p95 vote: ${percentile95(votes.map(({ ms }) => ms))} ms.`);
+});
+
+test('50 participants move from choice to moderated text to scale, with private review and a stable summary',
+  { timeout: 60_000 }, async (t) => {
+    const owner = await signUp();
+    const outsider = await signUp();
+    const survey = await createSurvey(owner, { p_live_only: true }, { sort_order: 2, scale_opt_out: 'dont_know' });
+    const surveyArgs = { p_survey_id: survey.id };
+    t.after(() => read(owner.rpc('delete_survey', surveyArgs)));
+    const [choice, scale] = survey.questions;
+    const text = await read(owner.from('questions').insert({
+      survey_id: survey.id, type: 'free_text', visualization_type: 'word_cloud', prompt: 'Hva sitter du igjen med?', sort_order: 1,
+    }).select('id').single());
+    const voters = Array.from({ length: 50 }, () => ({ actor: client(), key: randomUUID() }));
+    const [first, second] = voters;
+    const session = { p_session_id: await read(owner.rpc('start_live_survey', surveyArgs)) };
+    const startAgain = { ...surveyArgs, p_moderate_text: false };
+    assert.ok((await outsider.rpc('start_live_survey', startAgain)).error);
+    assert.equal(await read(owner.rpc('start_live_survey', startAgain)), session.p_session_id);
+    const advance = (step, finish = false) => read(owner.rpc('advance_live_survey', {
+      ...session, p_step: step, p_finish: finish,
+    }));
+    const host = () => read(owner.rpc('get_live_survey_host', session));
+    const queue = (actor = owner) => actor.rpc('get_live_survey_moderation', session);
+    const status = ({ actor, key }) => read(actor.rpc('get_live_survey_status', { ...session, p_voter_key: key }));
+    const send = ({ actor, key }, answer, step = 1, question = text) => actor.rpc('submit_live_survey_text', {
+      ...session, p_step: step, p_question_id: question.id, p_voter_key: key, p_text: answer,
+    });
+    const review = (actor, id, approve, step = 1) => actor.rpc('moderate_live_survey_text', {
+      ...session, p_step: step, p_answer_id: id, p_approve: approve,
+    });
+
+    assert.equal((await read(queue())).prompt, null);
+    assert.equal((await host()).moderateText, true, 'Retry cannot disable moderation');
+    assert.equal((await read(owner.rpc('list_live_survey_sessions', surveyArgs)))[0].moderateText, true);
+    assert.ok((await send(first, 'For tidlig')).error);
+    await advance(-1);
+    assert.ok((await send(first, 'Feil spørsmål', 0, choice)).error);
+    await read(first.actor.rpc('submit_live_survey_vote', {
+      ...session, p_step: 0, p_question_id: choice.id, p_option_id: choice.options[0].id, p_voter_key: first.key,
+    }));
+    const opened = await advance(0);
+    assert.equal(opened.results[0].question.type, 'free_text');
+    assert.deepEqual(opened.results[0].question.options, []);
+    assert.ok((await send(first, 'Feil ID', 1, scale)).error);
+    assert.ok((await first.actor.rpc('submit_live_survey_vote', {
+      ...session, p_step: 1, p_question_id: text.id, p_option_id: choice.options[0].id, p_voter_key: first.key,
+    })).error);
+    for (const invalid of [null, '   \n ', '7!', 'ø'.repeat(141)]) {
+      assert.ok((await send(first, invalid)).error);
+    }
+    assert.equal((await status(first)).textSubmitted, false);
+    const votes = await Promise.all(voters.map((voter, i) => timed(read(send(voter, `  blåbær ${i}  `)))));
+    assert.ok(votes.every(({ value }) => value === true));
+    assert.deepEqual((await host()).results[0].texts, []);
+    assert.equal((await host()).results[0].pendingCount, 50);
+    assert.ok(!JSON.stringify(await host()).includes('blåbær'));
+    assert.equal((await status({ ...first, actor: client() })).textSubmitted, true);
+    assert.equal((await status({ ...first, key: randomUUID() })).textSubmitted, false);
+    assert.ok((await queue(first.actor)).error);
+    assert.equal(await read(queue(outsider)), null);
+    for (const actor of [owner, outsider, first.actor]) {
+      assert.ok((await actor.schema('app_private').from('live_survey_text_answers').select('*')).error);
+    }
+    const pending = (await read(queue())).answers;
+    assert.equal(pending.length, 50);
+    assert.deepEqual(Object.keys(pending[0]).sort(), ['approved', 'id', 'text']);
+    const id = (i) => pending.find((answer) => answer.text === `blåbær ${i}`).id;
+    assert.ok((await review(first.actor, id(0), true)).error);
+    assert.ok((await review(outsider, id(0), true)).error);
+    assert.ok((await review(owner, id(0), true, 2)).error);
+    await read(review(owner, id(0), true));
+    await read(review(owner, id(1), false));
+    assert.ok((await review(owner, id(1), true)).error);
+    await read(send(first, 'Endret etter godkjenning'));
+    await read(send(second, 'Prøv på nytt etter avvisning'));
+    assert.equal((await status(second)).textSubmitted, true);
+    assert.ok(!JSON.stringify(await status(first)).includes('blåbær'));
+    assert.equal((await read(queue())).answers.length, 49);
+    assert.deepEqual((await host()).results[0].texts, [{ text: 'blåbær 0' }]);
+    assert.equal((await host()).results[0].pendingCount, 48);
+
+    const stillOpen = await advance(1);
+    assert.equal(stillOpen.step, 1, 'A stale presenter cannot discard pending answers without confirmation');
+    assert.equal(stillOpen.results[0].pendingCount, 48);
+    assert.equal((await advance(1, true)).status, 'question');
+    const next = await read(owner.rpc('advance_live_survey', {
+      ...session, p_step: 1, p_finish: false, p_discard_pending: true,
+    }));
+    assert.ok((await review(owner, id(2), true)).error);
+    assert.ok((await send({ ...first, key: randomUUID() }, 'For sent')).error);
+    assert.equal((await status(first)).textSubmitted, false);
+    assert.deepEqual((await read(queue())).answers, []);
+    const optOut = next.results[0].question.options.at(-1);
+    assert.equal(optOut.value, 'dont_know');
+    await read(first.actor.rpc('submit_live_survey_vote', {
+      ...session, p_step: 2, p_question_id: scale.id, p_option_id: optOut.id, p_voter_key: first.key,
+    }));
+    const summary = await advance(2, true);
+    assert.equal(summary.results[0].counts[choice.options[0].id], 1);
+    assert.deepEqual(summary.results[1].texts, [{ text: 'blåbær 0' }]);
+    assert.equal(summary.results[1].pendingCount, 0);
+    assert.equal(summary.results[2].counts[optOut.id], 1);
+    assert.equal((await read(queue())).closed, true);
+    assert.deepEqual(await host(), summary);
+    t.diagnostic(`50 simultaneous text submissions. Local p95: ${percentile95(votes.map(({ ms }) => ms))} ms.`);
+  });
+
+test('direct text mode supports removal and remembers the first anonymous response', async (t) => {
+  const owner = await signUp();
+  const actor = client();
+  const survey = await createSurvey(owner, { p_live_only: true });
+  const surveyArgs = { p_survey_id: survey.id };
+  t.after(() => read(owner.rpc('delete_survey', surveyArgs)));
+  const { id } = await read(owner.from('questions').insert({
+    survey_id: survey.id, type: 'free_text', visualization_type: 'word_cloud', prompt: 'Ett ord?', sort_order: 2,
+  }).select('id').single());
+  const session = { p_session_id: await read(owner.rpc('start_live_survey', { ...surveyArgs, p_moderate_text: false })) };
+  for (const step of [-1, 0, 1]) {
+    await read(owner.rpc('advance_live_survey', { ...session, p_step: step, p_finish: false }));
+  }
+  const host = () => read(owner.rpc('get_live_survey_host', session));
+  const answer = { ...session, p_voter_key: randomUUID(), p_question_id: id, p_step: 2, p_text: 'Æ'.repeat(140) };
+  await Promise.all(Array.from({ length: 5 }, () => read(actor.rpc('submit_live_survey_text', answer))));
+  assert.equal((await host()).moderateText, false);
+  assert.deepEqual((await host()).results[0].texts, [{ text: answer.p_text }]);
+  const queue = await read(owner.rpc('get_live_survey_moderation', session));
+  assert.equal(queue.answers[0].approved, true);
+  await read(owner.rpc('moderate_live_survey_text', {
+    ...session, p_step: 2, p_answer_id: queue.answers[0].id, p_approve: false,
+  }));
+  await read(actor.rpc('submit_live_survey_text', answer));
+  assert.deepEqual((await host()).results[0].texts, []);
+  await read(owner.rpc('advance_live_survey', { ...session, p_step: 2, p_finish: true }));
+  assert.ok((await actor.rpc('submit_live_survey_text', { ...answer, p_voter_key: randomUUID() })).error);
+  assert.deepEqual(await read(publicationActions(owner, survey.id)), [{ survey_id: survey.id, action: 'close' }]);
 });

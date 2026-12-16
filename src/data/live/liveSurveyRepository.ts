@@ -1,5 +1,7 @@
 import type {
+  LiveSurveyAnswer,
   LiveSurveyHostState,
+  LiveSurveyModeration,
   LiveSurveyParticipantState,
   LiveSurveySummary,
 } from '../../domain/live/liveSurvey';
@@ -13,8 +15,11 @@ function getClient(publicAccess = false) {
   return client;
 }
 
-export async function startLiveSurvey(surveyId: string) {
-  const { data, error } = await getClient().rpc('start_live_survey', { p_survey_id: surveyId });
+export async function startLiveSurvey(surveyId: string, moderateText: boolean) {
+  const { data, error } = await getClient().rpc('start_live_survey', {
+    p_survey_id: surveyId,
+    p_moderate_text: moderateText,
+  });
   if (error) throw error;
   return data;
 }
@@ -31,11 +36,12 @@ export async function getLiveSurveyHost(sessionId: string) {
   return data as unknown as LiveSurveyHostState | null;
 }
 
-export async function advanceLiveSurvey(sessionId: string, step: number, finish: boolean) {
+export async function advanceLiveSurvey(sessionId: string, step: number, finish: boolean, discardPending: boolean) {
   const { data, error } = await getClient().rpc('advance_live_survey', {
     p_session_id: sessionId,
     p_step: step,
     p_finish: finish,
+    p_discard_pending: discardPending,
   });
   if (error) throw error;
   return data as unknown as LiveSurveyHostState;
@@ -55,15 +61,35 @@ export async function submitLiveSurveyVote(
   voterKey: string,
   step: number,
   questionId: string,
-  optionId: string,
+  answer: LiveSurveyAnswer,
 ) {
-  const { data, error } = await getClient(true).rpc('submit_live_survey_vote', {
+  const params = {
     p_session_id: sessionId,
     p_voter_key: voterKey,
     p_step: step,
     p_question_id: questionId,
-    p_option_id: optionId,
+  };
+  if ('text' in answer) {
+    const { error } = await getClient(true).rpc('submit_live_survey_text', { ...params, p_text: answer.text });
+    if (error) throw error;
+    return null;
+  }
+  const { data, error } = await getClient(true).rpc('submit_live_survey_vote', {
+    ...params, p_option_id: answer.optionId,
   });
   if (error) throw error;
   return data;
+}
+
+export async function getLiveSurveyModeration(sessionId: string) {
+  const { data, error } = await getClient().rpc('get_live_survey_moderation', { p_session_id: sessionId });
+  if (error) throw error;
+  return data as unknown as LiveSurveyModeration | null;
+}
+
+export async function moderateLiveSurveyText(sessionId: string, step: number, answerId: string, approve: boolean) {
+  const { error } = await getClient().rpc('moderate_live_survey_text', {
+    p_session_id: sessionId, p_step: step, p_answer_id: answerId, p_approve: approve,
+  });
+  if (error) throw error;
 }

@@ -165,8 +165,8 @@ https://svario.no/**
 
 ## Live survey pilot
 
-Choose **Liveøkt** under **Varighet** and add anonymous single-select or scale
-questions. **Start liveøkt** opens the QR lobby directly from the editor.
+Choose **Liveøkt** under **Varighet** and combine single-select questions, scales
+and free text in an anonymous survey. **Start liveøkt** opens the QR lobby directly from the editor.
 You can also start a live session from a published survey with ordinary duration.
 Use **Vis første spørsmål** and **Neste spørsmål** to control the mobile screens.
 Finished sessions are under **Tidligere liveøkter** on the survey editor. The QR code stays the same
@@ -174,6 +174,17 @@ throughout the session. Live responses are summarized separately. A room
 closes after eight hours or when the survey ends, whichever comes first.
 Session data is kept for up to 30 days, or less if the survey specifies a
 shorter retention period.
+
+Free-text questions become live word clouds. Each participant can send one short
+answer (up to 140 characters) per question. A repeated word counts once per answer.
+The cloud shows up to 36 frequent words. Remind participants to avoid personal details.
+
+Review is on by default. Sign in on a separate device, open the active survey and
+choose **Moderer ordsky**. Approve or reject whole answers there. Only approved answers
+contribute to the projected cloud and the summary. Finish reviewing before moving on,
+as unanswered review requests are discarded when the host advances. To display words
+immediately, uncheck **Godkjenn fritekstsvar før de vises i ordskyen** before starting.
+In either mode, **Fjern** removes an answer from the cloud while that question is open.
 
 To simulate a room, start a local Supabase instance with the migrations applied
 and email confirmations disabled (the repository's local default). Use the
@@ -185,7 +196,7 @@ SVARIO_LIVE_TEST_KEY='<local public key>' npm run test:live
 
 Set `SVARIO_LIVE_TEST_URL` if the local API uses a different port. The test
 creates temporary users and a survey, runs 50 clients against the same room
-and checks the results, retry behavior, host permissions and the race between
+and checks the results, private moderation, retry behavior, host permissions and the race between
 closing a question and submitting answers. It also verifies withdrawing and
 republishing a survey, closing with preserved answers, and the race between
 withdrawing and receiving the first response. It reports local request timings.

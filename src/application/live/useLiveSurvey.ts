@@ -3,11 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   advanceLiveSurvey,
   getLiveSurveyHost,
+  getLiveSurveyModeration,
   getLiveSurveyStatus,
   listLiveSurveySessions,
+  moderateLiveSurveyText,
   startLiveSurvey,
   submitLiveSurveyVote,
 } from '../../data/live/liveSurveyRepository';
+import type { LiveSurveyAnswer } from '../../domain/live/liveSurvey';
 import { useAuth } from '../auth/AuthProvider';
 import { surveyEditorQueryKey } from '../surveys/useSurveyEditor';
 import { surveyListQueryKey } from '../surveys/useSurveyList';
@@ -32,9 +35,9 @@ export function useStartLiveSurvey(surveyId: string, prepare?: () => Promise<voi
   const { account } = useAuth();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (moderateText: boolean) => {
       await prepare?.();
-      return startLiveSurvey(surveyId);
+      return startLiveSurvey(surveyId, moderateText);
     },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: sessionsKey(surveyId, account?.id) });
@@ -62,8 +65,8 @@ export function useAdvanceLiveSurvey(sessionId: string) {
   const client = useQueryClient();
   const queryKey = hostKey(sessionId, account?.id);
   return useMutation({
-    mutationFn: ({ step, finish }: { step: number; finish: boolean }) =>
-      advanceLiveSurvey(sessionId, step, finish),
+    mutationFn: ({ step, finish, discardPending }: { step: number; finish: boolean; discardPending: boolean }) =>
+      advanceLiveSurvey(sessionId, step, finish, discardPending),
     onSuccess: async (session) => {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, session);
@@ -88,7 +91,25 @@ export function useLiveSurveyParticipant(sessionId: string, voterKey: string) {
 export function useSubmitLiveSurveyVote(sessionId: string, voterKey: string, step: number, questionId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (optionId: string) => submitLiveSurveyVote(sessionId, voterKey, step, questionId, optionId),
+    mutationFn: (answer: LiveSurveyAnswer) => submitLiveSurveyVote(sessionId, voterKey, step, questionId, answer),
     onSettled: () => { void client.invalidateQueries({ queryKey: participantKey(sessionId, voterKey) }); },
   });
+}
+
+export function useLiveSurveyModeration(sessionId: string) {
+  const { account } = useAuth();
+  const client = useQueryClient();
+  const queryKey = ['live', 'moderation', sessionId, account?.id];
+  const queue = useQuery({
+    queryKey,
+    queryFn: () => getLiveSurveyModeration(sessionId),
+    gcTime: 0,
+    refetchInterval: ({ state }) => state.data === null || state.data?.closed ? false : pollInterval,
+  });
+  const review = useMutation({
+    mutationFn: ({ step, answerId, approve }: { step: number; answerId: string; approve: boolean }) =>
+      moderateLiveSurveyText(sessionId, step, answerId, approve),
+    onSettled: () => client.invalidateQueries({ queryKey }),
+  });
+  return { queue, review };
 }

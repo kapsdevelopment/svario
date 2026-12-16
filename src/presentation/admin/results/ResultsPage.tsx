@@ -1410,12 +1410,14 @@ function FreeTextResultView({
   );
 }
 
-function WordCloud({
+export function WordCloud({
   colorMode,
   items,
+  live = false,
 }: {
   colorMode: ResultColorMode;
   items: FreeTextWordCloudItem[];
+  live?: boolean;
 }) {
   const placedItems = buildWordCloudLayout(items);
 
@@ -1434,7 +1436,7 @@ function WordCloud({
         >
           {placedItems.map((item, index) => {
             const itemStyle = {
-              '--word-delay': `${Math.min(index * 34, 420)}ms`,
+              '--word-delay': live ? '0ms' : `${Math.min(index * 34, 420)}ms`,
             } as CSSProperties;
             const wordStyle = {
               fontSize: `${item.fontSize}px`,
@@ -1445,7 +1447,7 @@ function WordCloud({
 
             return (
               <g
-                key={`${item.word}-${item.count}`}
+                key={live ? item.word : `${item.word}-${item.count}`}
                 style={itemStyle}
                 transform={`translate(${item.x} ${item.y}) rotate(${item.rotation})`}
               >
@@ -1454,6 +1456,8 @@ function WordCloud({
                   dominantBaseline="middle"
                   style={wordStyle}
                   textAnchor="middle"
+                  textLength={live ? Math.min(860, item.word.length * item.fontSize * 0.56) : undefined}
+                  lengthAdjust={live ? 'spacingAndGlyphs' : undefined}
                 >
                   <title>{`${item.word}: ${formatWordCount(item.count)}`}</title>
                   {item.word}

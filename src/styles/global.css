@@ -5631,6 +5631,125 @@ select {
   overflow: visible;
 }
 
+.live-text-settings,
+.live-text-field {
+  display: grid;
+  gap: 8px;
+  color: #596962;
+  font-size: 0.93rem;
+}
+
+.live-text-settings {
+  justify-items: start;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid #d9d3c7;
+  border-radius: 8px;
+  background: #f8f4ec;
+}
+
+.live-text-field textarea {
+  resize: vertical;
+  font-size: 1rem;
+}
+
+.respondent-form:has(.live-text-field) + .respondent-privacy {
+  margin-top: 16px;
+}
+
+.live-text-field small {
+  text-align: right;
+}
+
+.live-moderation-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  border: 1px solid rgba(255, 253, 248, 0.35);
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: inherit;
+  background: rgba(255, 253, 248, 0.12);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.live-moderation-link:hover {
+  background: rgba(255, 253, 248, 0.2);
+}
+
+.live-moderation {
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.live-moderation .eyebrow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.live-moderation__body,
+.live-moderation__body section,
+.live-moderation__answers {
+  display: grid;
+  gap: 12px;
+}
+
+.live-moderation__body > a {
+  justify-self: start;
+}
+
+.live-moderation__body h3 {
+  margin: 0;
+}
+
+.live-moderation__body summary {
+  cursor: pointer;
+  font-weight: 800;
+  padding: 10px 0;
+}
+
+.live-moderation__hint {
+  color: #596962;
+  font-size: 0.9rem;
+}
+
+.live-moderation__answers {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.live-moderation__answers li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #e6e0d6;
+  padding-top: 12px;
+}
+
+.live-moderation__answers .inline-actions {
+  flex-shrink: 0;
+}
+
+/* The SVG must fit the available slide height without pushing the controls down. */
+.live-survey-slide .word-cloud {
+  contain: size;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-survey-host .word-cloud__canvas g {
+    transition: transform 420ms ease;
+  }
+
+  .live-survey-host .word-cloud__word {
+    transition: font-size 420ms ease, color 420ms ease;
+  }
+}
+
 .live-survey-lobby {
   grid-template-rows: auto minmax(0, 1fr) auto;
   align-content: center;
@@ -5773,6 +5892,20 @@ select {
 
   .live-survey-host {
     grid-template-rows: auto 1fr auto;
+  }
+
+  .live-moderation__answers li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .live-moderation__answers .inline-actions {
+    justify-content: flex-end;
+  }
+
+  .live-survey-host .presentation-mode__topbar {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .live-survey-slide .presentation-slide__header {

@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ChevronRight, Copy, Play, Radio, Square } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Copy, Play, Radio, ShieldCheck, Square } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router-dom';
 import { routes } from '../../../app/routes';
 import { getUserFacingErrorMessage } from '../../../application/errors/userFacingError';
 import { useAdvanceLiveSurvey, useLiveSurveyHost } from '../../../application/live/useLiveSurvey';
+import { buildLiveWordCloud } from '../../../application/surveys/buildFreeTextWordCloud';
 import {
   getLiveSurveyResults,
   isLiveSurveyId,
@@ -14,7 +15,7 @@ import {
 } from '../../../domain/live/liveSurvey';
 import { Panel } from '../../shared/components/Panel';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
-import { ChoiceResultView, LikertResultView } from '../results/ResultsPage';
+import { ChoiceResultView, LikertResultView, WordCloud } from '../results/ResultsPage';
 
 export function LiveSurveyHostPage() {
   const { sessionId } = useParams();
@@ -26,7 +27,7 @@ export function LiveSurveyHostPage() {
 function LiveSurveyHost({ sessionId }: { sessionId: string }) {
   const session = useLiveSurveyHost(sessionId);
   const advance = useAdvanceLiveSurvey(sessionId);
-  const [confirmFinish, setConfirmFinish] = useState(false);
+  const [confirmation, setConfirmation] = useState<{ action: 'finish' | 'next' | 'moderate'; step: number } | null>(null);
 
   if (session.isPending) {
     return <HostStatus title="Laster liveøkt" />;
@@ -42,17 +43,28 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
   }
 
   const current = session.data;
+  const dialog = confirmation?.step === current.step ? confirmation.action : null;
+  function setDialog(action: 'finish' | 'next' | 'moderate' | null) {
+    setConfirmation(action && { action, step: current.step });
+  }
   const isLobby = current.status === 'lobby';
   const isClosed = current.status === 'closed';
   const isLast = current.step === current.questionCount - 1;
   const currentResult = current.results[0];
+  const pending = currentResult?.pendingCount ?? 0;
+  const pendingNotice = pending > 0 ? `${pending} svar venter på godkjenning og blir forkastet hvis du går videre.` : '';
   const participantUrl = new URL(window.location.href);
   participantUrl.hash = routes.liveSurveyParticipant(sessionId);
   const joinUrl = participantUrl.toString();
 
   function changeQuestion(finish: boolean) {
-    advance.mutate({ step: current.step, finish }, {
-      onSettled: () => setConfirmFinish(false),
+    const discardPending = (dialog === 'finish' || dialog === 'next') && pending > 0;
+    advance.mutate({ step: current.step, finish, discardPending }, {
+      onSuccess: (updated) => {
+        const waiting = updated.status === 'question' && updated.step === current.step;
+        setDialog(waiting ? (finish ? 'finish' : 'next') : null);
+      },
+      onError: () => setDialog(null),
     });
   }
 
@@ -63,6 +75,12 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
           <span>Svario · Liveøkt</span>
           <strong>{current.title}</strong>
         </div>
+        {!isClosed && current.moderateText != null ? (
+          <button className="live-moderation-link" type="button" onClick={() => setDialog('moderate')}>
+            <ShieldCheck size={18} aria-hidden="true" />
+            Moderer ordsky{pending > 0 ? ` (${pending})` : ''}
+          </button>
+        ) : null}
         <Link
           aria-label="Tilbake til skjema"
           className="presentation-mode__close"
@@ -96,7 +114,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
               <button
                 className="button button--secondary"
                 disabled={advance.isPending}
-                onClick={() => setConfirmFinish(true)}
+                onClick={() => setDialog('finish')}
                 type="button"
               >
                 <Square size={16} aria-hidden="true" />
@@ -115,7 +133,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
             <button
               className="button button--primary"
               disabled={advance.isPending}
-              onClick={() => isLast ? setConfirmFinish(true) : changeQuestion(false)}
+              onClick={() => isLast ? setDialog('finish') : pending > 0 ? setDialog('next') : changeQuestion(false)}
               type="button"
             >
               {isLobby ? <Play size={18} aria-hidden="true" /> : null}
@@ -132,13 +150,27 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
       </footer>
 
       <ConfirmDialog
-        open={confirmFinish && !isClosed}
-        title="Avslutte liveøkten?"
-        description="Svar stenges på deltakernes mobiler. Du finner oppsummeringen under tidligere liveøkter."
-        confirmLabel="Avslutt økt"
+        open={(dialog === 'finish' || dialog === 'next') && !isClosed}
+        title={dialog === 'finish' ? 'Avslutte liveøkten?' : 'Gå videre til neste spørsmål?'}
+        description={dialog === 'finish'
+          ? `Svar stenges på deltakernes mobiler. Du finner oppsummeringen under tidligere liveøkter. ${pendingNotice}`
+          : pendingNotice || 'Alle svar er behandlet.'}
+        confirmLabel={dialog === 'finish' ? 'Avslutt økt' : 'Neste spørsmål'}
         isPending={advance.isPending}
-        onCancel={() => setConfirmFinish(false)}
-        onConfirm={() => changeQuestion(true)}
+        onCancel={() => setDialog(null)}
+        onConfirm={() => changeQuestion(dialog === 'finish')}
+      />
+      <ConfirmDialog
+        open={dialog === 'moderate' && !isClosed}
+        title="Moderer på en egen skjerm"
+        description="Logg inn på mobilen, åpne skjemaet og velg «Moderer ordsky». Åpne bare modereringen her hvis du ikke deler skjermen. Den viser hele fritekstsvar."
+        confirmLabel="Åpne i ny fane"
+        cancelLabel="Tilbake"
+        onCancel={() => setDialog(null)}
+        onConfirm={() => {
+          setDialog(null);
+          window.open(`#${routes.liveSurveyModeration(sessionId)}`, '_blank', 'noopener,noreferrer');
+        }}
       />
     </main>
   );
@@ -169,7 +201,9 @@ function LiveQuestionSlide({ questionCount, result, url }: { questionCount: numb
         <div>
           <p className="eyebrow">Spørsmål {result.step + 1} av {questionCount}</p>
           <h2>{question.prompt}</h2>
-          <p><Radio size={16} aria-hidden="true" /> {total} svar mottatt</p>
+          <p><Radio size={16} aria-hidden="true" />
+            {question.type === 'free_text' ? `${total} svar i ordskyen` : `${total} svar mottatt`}
+          </p>
         </div>
         <div className="live-survey-slide__join">
           <JoinCode url={url} size={104} />
@@ -178,7 +212,9 @@ function LiveQuestionSlide({ questionCount, result, url }: { questionCount: numb
       </div>
       {question.description ? <p className="presentation-slide__description">{question.description}</p> : null}
       <div className="presentation-slide__visual">
-        {total === 0 ? (
+        {question.type === 'free_text' ? (
+          <LiveWordCloud key={question.id} result={result} />
+        ) : total === 0 ? (
           <div className="empty-state live-survey-slide__waiting">Venter på de første svarene …</div>
         ) : scale ? (
           <LikertResultView
@@ -194,6 +230,18 @@ function LiveQuestionSlide({ questionCount, result, url }: { questionCount: numb
       </div>
     </section>
   );
+}
+
+function LiveWordCloud({ result, closed = false }: { result: LiveSurveyResult; closed?: boolean }) {
+  const items = buildLiveWordCloud(result.texts ?? []);
+  if (items.length === 0) {
+    return (
+      <div className="empty-state live-survey-slide__waiting">
+        {closed ? 'Ingen ord å vise.' : result.pendingCount ? 'Venter på godkjenning …' : 'Venter på de første ordene …'}
+      </div>
+    );
+  }
+  return <WordCloud colorMode={result.question.colorMode} items={items} live />;
 }
 
 function JoinCode({ url, size }: { url: string; size: number }) {
@@ -250,14 +298,18 @@ function LiveSurveySummary({ session }: { session: LiveSurveyHostState }) {
                 <span>{result.step + 1}. {result.question.prompt}</span>
                 <span>{total} svar</span>
               </summary>
-              <dl>
-                {results.map((choice) => (
-                  <div key={choice.optionId}>
-                    <dt>{choice.label}</dt>
-                    <dd>{choice.count}</dd>
-                  </div>
-                ))}
-              </dl>
+              {result.question.type === 'free_text' ? (
+                <LiveWordCloud result={result} closed />
+              ) : (
+                <dl>
+                  {results.map((choice) => (
+                    <div key={choice.optionId}>
+                      <dt>{choice.label}</dt>
+                      <dd>{choice.count}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
             </details>
           );
         })}

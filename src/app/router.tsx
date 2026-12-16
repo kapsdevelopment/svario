@@ -16,6 +16,10 @@ const LiveSurveyHostPage = lazyRoute(
   () => import('../presentation/admin/live/LiveSurveyHostPage'),
   'LiveSurveyHostPage',
 );
+const LiveSurveyModerationPage = lazyRoute(
+  () => import('../presentation/admin/live/LiveSurveyModerationPage'),
+  'LiveSurveyModerationPage',
+);
 const LiveSurveyParticipantPage = lazyRoute(
   () => import('../presentation/public/live/LiveSurveyParticipantPage'),
   'LiveSurveyParticipantPage',
@@ -111,6 +115,11 @@ export const router = createHashRouter([
   {
     path: '/live/:sessionId/host',
     element: <RequireAuth>{page(<LiveSurveyHostPage />)}</RequireAuth>,
+    errorElement: <RouteErrorPage />,
+  },
+  {
+    path: '/live/:sessionId/moderate',
+    element: <RequireAuth>{page(<LiveSurveyModerationPage />)}</RequireAuth>,
     errorElement: <RouteErrorPage />,
   },
   {

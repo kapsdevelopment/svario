@@ -141,10 +141,30 @@ export function buildFreeTextWordCloud(
   results: SurveyFreeTextResult[],
   maxWords = defaultMaxWords,
 ): FreeTextWordCloudItem[] {
+  return buildWordCloud(results, (text) => tokenize(text).filter(isRelevantWord), maxWords);
+}
+
+// A repeated word from one phone should only contribute once to its size.
+export function liveAnswerWords(text: string) {
+  const words = tokenize(text).filter((word) => /\p{L}/u.test(word));
+  return new Set(words.filter((word) =>
+    word.length >= 2 && (words.length === 1 || !stopWords.has(word)),
+  ));
+}
+
+export function buildLiveWordCloud(results: { text: string }[]) {
+  return buildWordCloud(results, liveAnswerWords, defaultMaxWords);
+}
+
+function buildWordCloud(
+  results: { text: string }[],
+  getWords: (text: string) => Iterable<string>,
+  maxWords: number,
+): FreeTextWordCloudItem[] {
   const wordCounts = new Map<string, number>();
 
   for (const result of results) {
-    for (const word of tokenize(result.text)) {
+    for (const word of getWords(result.text)) {
       wordCounts.set(word, (wordCounts.get(word) ?? 0) + 1);
     }
   }
@@ -178,8 +198,7 @@ function tokenize(text: string) {
       .toLocaleLowerCase('nb-NO')
       .match(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu) ?? []
   )
-    .map((word) => word.replace(/^[-']+|[-']+$/g, ''))
-    .filter((word) => isRelevantWord(word));
+    .map((word) => word.replace(/^[-']+|[-']+$/g, ''));
 }
 
 function isRelevantWord(word: string) {

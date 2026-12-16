@@ -1273,6 +1273,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
 
             <QuestionForm
               draft={currentLocalDraft.question}
+              liveOnly={basicLiveOnly}
               disabled={!canEditStructure}
               isSaving={addQuestion.isPending}
               sections={survey.sections}
@@ -1346,6 +1347,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                       </div>
                       <QuestionForm
                         original={editing.question}
+                        liveOnly={basicLiveOnly}
                         draft={editing.draft}
                         disabled={!canEditQuestion}
                         isSaving={updateQuestion.isPending}

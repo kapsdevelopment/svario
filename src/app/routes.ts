@@ -31,5 +31,6 @@ export const routes = {
   joinWorkspace: (token: string) => `/join/${token}`,
   respondent: (slug: string) => `/s/${slug}`,
   liveSurveyHost: (sessionId: string) => `/live/${sessionId}/host`,
+  liveSurveyModeration: (sessionId: string) => `/live/${sessionId}/moderate`,
   liveSurveyParticipant: (sessionId: string) => `/live/${sessionId}`,
 };

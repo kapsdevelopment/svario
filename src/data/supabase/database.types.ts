@@ -1124,6 +1124,7 @@ export type Database = {
       }
       advance_live_survey: {
         Args: {
+          p_discard_pending?: boolean
           p_finish: boolean
           p_session_id: string
           p_step: number
@@ -1135,6 +1136,19 @@ export type Database = {
           p_session_id: string
         }
         Returns: Json
+      }
+      get_live_survey_moderation: {
+        Args: { p_session_id: string }
+        Returns: Json
+      }
+      moderate_live_survey_text: {
+        Args: {
+          p_session_id: string
+          p_step: number
+          p_answer_id: string
+          p_approve: boolean
+        }
+        Returns: boolean
       }
       get_live_survey_status: {
         Args: {
@@ -1152,8 +1166,19 @@ export type Database = {
       start_live_survey: {
         Args: {
           p_survey_id: string
+          p_moderate_text?: boolean
         }
         Returns: string
+      }
+      submit_live_survey_text: {
+        Args: {
+          p_question_id: string
+          p_session_id: string
+          p_step: number
+          p_text: string
+          p_voter_key: string
+        }
+        Returns: boolean
       }
       submit_live_survey_vote: {
         Args: {

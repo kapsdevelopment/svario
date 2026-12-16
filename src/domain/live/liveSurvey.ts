@@ -1,6 +1,7 @@
 import type {
   QuestionVisualizationColorMode,
   QuestionScaleVariant,
+  QuestionType,
   ScaleValue,
   SurveyChoiceResult,
   SurveyEditor,
@@ -9,11 +10,14 @@ import type {
 import { getScaleStats } from '../surveys/scaleResults';
 
 export type LiveSurveyStatus = 'lobby' | 'question' | 'closed';
+export const liveTextLimit = 140;
 
 type LiveSurveyOption = { id: string; label: string };
 
 export type LiveSurveyQuestion = {
   id: string;
+  // Older choice/scale snapshots predate the explicit question type.
+  type?: QuestionType;
   prompt: string;
   description: string | null;
   chartType: 'bar' | 'pie';
@@ -27,6 +31,8 @@ export type LiveSurveyResult = {
   step: number;
   question: LiveSurveyQuestion;
   counts: Record<string, number>;
+  texts?: { text: string }[];
+  pendingCount?: number;
 };
 
 type LiveSurveyState = {
@@ -34,6 +40,7 @@ type LiveSurveyState = {
   status: LiveSurveyStatus;
   step: number;
   questionCount: number;
+  moderateText: boolean | null;
 };
 
 export type LiveSurveyHostState = LiveSurveyState & {
@@ -45,6 +52,7 @@ export type LiveSurveyHostState = LiveSurveyState & {
 export type LiveSurveyParticipantState = LiveSurveyState & {
   question: LiveSurveyQuestion | null;
   selectedOptionId: string | null;
+  textSubmitted: boolean;
   privacy: Pick<
     SurveyPrivacySettings,
     'controllerName' | 'controllerContact' | 'purpose' | 'legalBasis' | 'retentionDays' | 'respondentNotice'
@@ -55,7 +63,20 @@ export type LiveSurveySummary = {
   id: string;
   createdAt: string;
   status: LiveSurveyStatus;
+  moderateText: boolean | null;
 };
+
+export type LiveSurveyModeration = {
+  surveyId: string;
+  title: string;
+  step: number;
+  closed: boolean;
+  moderateText: boolean;
+  prompt: string | null;
+  answers: { id: string; text: string; approved: boolean }[];
+};
+
+export type LiveSurveyAnswer = { text: string } | { optionId: string };
 
 export function getLiveSurveyEligibilityIssue(survey: SurveyEditor) {
   if (survey.status !== 'published' && !(survey.liveOnly && survey.status === 'draft')) {
@@ -72,10 +93,11 @@ export function getLiveSurveyEligibilityIssue(survey: SurveyEditor) {
     return 'Liveøkter krever mellom 1 og 250 spørsmål.';
   }
   if (survey.questions.some((question) =>
+    question.type !== 'free_text' &&
     question.type !== 'likert_scale' &&
     (question.type !== 'multiple_choice' || question.allowMultiple || question.options.length < 2),
   )) {
-    return 'Bruk skala eller flervalg med minst to svaralternativer og «Flere valg» avslått.';
+    return 'Bruk fritekst, skala eller flervalg med minst to svaralternativer og «Flere valg» avslått.';
   }
   const now = Date.now();
   if (
@@ -87,7 +109,10 @@ export function getLiveSurveyEligibilityIssue(survey: SurveyEditor) {
   return null;
 }
 
-export function getLiveSurveyResults({ question, counts }: LiveSurveyResult) {
+export function getLiveSurveyResults({ question, counts, texts }: LiveSurveyResult) {
+  if (question.type === 'free_text') {
+    return { total: texts?.length ?? 0, results: [], scale: null };
+  }
   const total = question.options.reduce((sum, option) => sum + (counts[option.id] ?? 0), 0);
   const results: SurveyChoiceResult[] = question.options.map((option) => {
     const count = counts[option.id] ?? 0;

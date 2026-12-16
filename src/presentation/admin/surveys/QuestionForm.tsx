@@ -2,6 +2,7 @@ import { Plus, Save } from 'lucide-react';
 import { useState, type FormEvent, type Ref } from 'react';
 
 import { getUserFacingErrorMessage } from '../../../application/errors/userFacingError';
+import { liveTextLimit } from '../../../domain/live/liveSurvey';
 import {
   questionScaleDefaults,
   questionScaleLimits,
@@ -58,6 +59,7 @@ export function createQuestionDraft(question?: SurveyQuestion): QuestionDraft {
 
 type QuestionFormProps = {
   draft: QuestionDraft;
+  liveOnly?: boolean;
   disabled: boolean;
   isSaving: boolean;
   sections?: SurveySection[];
@@ -69,7 +71,7 @@ type QuestionFormProps = {
 };
 
 export function QuestionForm({
-  draft, disabled, isSaving, sections, promptRef, original, onChange, onSave, onCancel,
+  draft, liveOnly, disabled, isSaving, sections, promptRef, original, onChange, onSave, onCancel,
 }: QuestionFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [customScale, setCustomScale] = useState(false);
@@ -148,7 +150,7 @@ export function QuestionForm({
             onChange={(event) => change({ type: event.target.value as QuestionType })}
           >
             <option value="multiple_choice">Flervalg</option>
-            <option value="free_text">Fritekst</option>
+            <option value="free_text">{liveOnly ? 'Fritekst (ordsky)' : 'Fritekst'}</option>
             <option value="likert_scale">Skala/rating</option>
           </select>
         </label>
@@ -188,12 +190,15 @@ export function QuestionForm({
               maxLength={500}
               value={draft.prompt}
               disabled={locked}
-              placeholder="Hva bør vi prioritere neste kvartal?"
+              placeholder={liveOnly && type === 'free_text' ? 'Beskriv dagen med ett ord' : 'Hva bør vi prioritere neste kvartal?'}
               onChange={(event) => change({ prompt: event.target.value })}
             />
           )}
         </label>
       </div>
+      {liveOnly && type === 'free_text' ? (
+        <p>Hver deltaker kan skrive inntil {liveTextLimit} tegn. Ord som flere bruker, vises større i ordskyen.</p>
+      ) : null}
       <label>
         Beskrivelse
         <textarea

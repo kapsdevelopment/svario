@@ -1,5 +1,5 @@
-import { ChevronRight, Play, Radio } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ChevronRight, Play, Radio, ShieldCheck } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
@@ -28,6 +28,8 @@ export function LiveSurveyPanel({
   const navigate = useNavigate();
   const sessions = useLiveSurveySessions(survey.id);
   const start = useStartLiveSurvey(survey.id, prepare);
+  const [moderateText, setModerateText] = useState(true);
+  const hasText = survey.questions.some(({ type }) => type === 'free_text');
   const active = sessions.data?.find(({ status }) => status !== 'closed');
   const history = sessions.data?.filter(({ status }) => status === 'closed') ?? [];
   const eligibilityIssue = getLiveSurveyEligibilityIssue(survey) ?? issue;
@@ -48,7 +50,7 @@ export function LiveSurveyPanel({
             <button
               className="button button--primary"
               disabled={Boolean(eligibilityIssue) || start.isPending || sessions.isPending}
-              onClick={() => start.mutate(undefined, {
+              onClick={() => start.mutate(moderateText, {
                 onSuccess: (id) => navigate(routes.liveSurveyHost(id)),
               })}
               type="button"
@@ -65,6 +67,30 @@ export function LiveSurveyPanel({
           ? 'Det pågår en liveøkt for dette skjemaet.'
           : eligibilityIssue ?? 'Deltakerne blir med via QR-kode. Svarene lagres i en egen oppsummering for økten.'}
       </p>
+      {active?.moderateText != null ? (
+        <div className="live-text-settings">
+          <p>{active.moderateText
+            ? 'Godkjenn fritekstsvar på en egen skjerm før de vises i ordskyen.'
+            : 'Fritekstsvar vises direkte i ordskyen. Du kan fjerne svar underveis.'}</p>
+          <Link className="button button--secondary" to={routes.liveSurveyModeration(active.id)}>
+            <ShieldCheck size={18} aria-hidden="true" />
+            Moderer ordsky
+          </Link>
+        </div>
+      ) : !active && hasText ? (
+        <div className="live-text-settings">
+          <div className="checkbox-row">
+            <label>
+              <input type="checkbox" checked={moderateText} disabled={start.isPending}
+                onChange={(event) => setModerateText(event.target.checked)} />
+              Godkjenn fritekstsvar før de vises i ordskyen
+            </label>
+          </div>
+          <p>{moderateText
+            ? 'Logg inn på en annen enhet, åpne dette skjemaet og velg «Moderer ordsky» når økten har startet.'
+            : 'Ord vises på storskjermen med én gang. Du kan fjerne svar under «Moderer ordsky».'}</p>
+        </div>
+      ) : null}
       {start.isError || sessions.isError ? (
         <div className="form-alert form-alert--error" role="alert">
           {getUserFacingErrorMessage(start.error ?? sessions.error, 'Kunne ikke laste liveøkten. Prøv igjen.')}

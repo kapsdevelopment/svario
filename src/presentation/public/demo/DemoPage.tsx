@@ -104,7 +104,7 @@ export function DemoPage() {
           <li>
             <h3>Start økten</h3>
             <p>
-              Lag et anonymt skjema med flervalg eller skala. Velg <strong>Liveøkt</strong> under{' '}
+              Lag et anonymt skjema med flervalg, skala eller fritekst til en ordsky. Velg <strong>Liveøkt</strong> under{' '}
               <strong>Varighet</strong> og trykk på <strong>Start liveøkt</strong>.
             </p>
           </li>
