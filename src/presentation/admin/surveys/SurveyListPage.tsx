@@ -2,7 +2,6 @@ import {
   BarChart3,
   CopyPlus,
   Pencil,
-  Plus,
   Trash2,
   TreePine,
 } from 'lucide-react';
@@ -23,6 +22,7 @@ import type {
 } from '../../../domain/surveys/survey';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { Panel } from '../../shared/components/Panel';
+import { SurveyCreateActions } from '../../shared/components/SurveyCreateActions';
 import { useSurveyPublicationControls } from './SurveyPublicationControls';
 
 export function SurveyListPage() {
@@ -131,10 +131,7 @@ export function SurveyListPage() {
           <p className="eyebrow">Admin</p>
           <h1>Skjemaer</h1>
         </div>
-        <Link className="button button--primary" to={routes.newSurvey}>
-          <Plus size={18} aria-hidden="true" />
-          Nytt skjema
-        </Link>
+        <SurveyCreateActions />
       </header>
 
       {isLoading ? (
@@ -178,14 +175,10 @@ export function SurveyListPage() {
 
       {!isLoading && !isError && surveys.length === 0 ? (
         <Panel
+          className="survey-list-empty"
           title="Ingen skjemaer ennå"
           subtitle={getEmptySurveyListSubtitle(workspaceScope)}
-          action={
-            <Link className="button button--primary" to={routes.newSurvey}>
-              <Plus size={18} aria-hidden="true" />
-              Nytt skjema
-            </Link>
-          }
+          action={<SurveyCreateActions />}
         />
       ) : null}
 

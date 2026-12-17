@@ -8,6 +8,7 @@ import { routes } from '../../src/app/routes';
 import { DashboardPage } from '../../src/presentation/admin/dashboard/DashboardPage';
 import { SurveyCreatePage } from '../../src/presentation/admin/surveys/SurveyCreatePage';
 import { SurveyEditorPage } from '../../src/presentation/admin/surveys/SurveyEditorPage';
+import { SurveyListPage } from '../../src/presentation/admin/surveys/SurveyListPage';
 import { AppShell } from '../../src/presentation/shared/layout/AppShell';
 
 const { rpc, listMySurveys } = vi.hoisted(() => ({
@@ -19,7 +20,7 @@ vi.mock('../../src/application/auth/AuthProvider', () => ({ useAuth: () => ({ ac
 vi.mock('../../src/application/profiles/useMyProfile', () => ({ useMyProfile: () => ({}) }));
 vi.mock('../../src/application/workspaces/useWorkspaces', () => ({ useWorkspaces: () => ({ data: [] }) }));
 vi.mock('../../src/application/workspaces/WorkspaceScopeProvider', () => ({
-  useWorkspaceScope: () => ({ scope: { type: 'personal' }, workspaceId: null, isLoading: false }),
+  useWorkspaceScope: () => ({ scope: { type: 'personal' }, workspaceId: null, workspaces: [], isLoading: false }),
 }));
 vi.mock('../../src/data/surveys/surveyRepository', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/data/surveys/surveyRepository')>(),
@@ -40,6 +41,7 @@ function open(path: string) {
         <Routes>
           <Route element={<AppShell />}>
             <Route path={routes.dashboard} element={<DashboardPage />} />
+            <Route path={routes.surveys} element={<SurveyListPage />} />
             <Route path={routes.newSurvey} element={<SurveyCreatePage />} />
             <Route path={routes.newLiveSurvey} element={<SurveyCreatePage />} />
             <Route path="/surveys/:surveyId/edit" element={<SurveyEditorPage />} />
@@ -71,12 +73,16 @@ function expectLiveSetup() {
   expect(document.querySelector('input[type="datetime-local"]')).toBeNull();
 }
 
-it('pairs each dashboard create link with a direct link to the locked live setup', async () => {
-  const user = open(routes.dashboard);
-  await screen.findByRole('heading', { name: 'Lag et skjema eller en liveøkt' });
+it.each([
+  [routes.dashboard, 'Lag et skjema eller en liveøkt'],
+  [routes.surveys, 'Ingen skjemaer ennå'],
+])('pairs each create link on %s with a direct link to the locked live setup', async (path, heading) => {
+  const user = open(path);
+  await screen.findByRole('heading', { name: heading });
   const links = screen.getAllByRole('link', { name: 'Nytt skjema' });
   expect(links).toHaveLength(3);
   for (const link of links) {
+    expect(link.getAttribute('href')).toBe(routes.newSurvey);
     const live = within(link.parentElement!).getByRole('link', { name: 'Liveøkt' });
     expect(live.getAttribute('href')).toBe(routes.newLiveSurvey);
   }
