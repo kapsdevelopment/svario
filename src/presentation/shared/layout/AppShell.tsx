@@ -11,7 +11,6 @@ import {
   LogOut,
   Mountain,
   Network,
-  Plus,
   TreePine,
   UserRound,
   UsersRound,
@@ -37,6 +36,7 @@ import workspaceSliderMountains from '../../../assets/images/workspace-slider-mo
 import workspaceSliderStone from '../../../assets/images/workspace-slider-stone.png';
 import { instanceBrand, isCustomerBuild } from '../../../infrastructure/config/instanceBrand';
 import { BrandingAdminNotice } from '../../admin/workspaces/BrandingAdminNotice';
+import { SurveyCreateActions } from '../components/SurveyCreateActions';
 
 const primaryNavItems = [
   {
@@ -111,10 +111,7 @@ export function AppShell() {
           })}
         </nav>
 
-        <NavLink to={routes.newSurvey} className="sidebar__cta">
-          <Plus size={18} aria-hidden="true" />
-          Nytt skjema
-        </NavLink>
+        <SurveyCreateActions />
 
         <div className={isCustomerBuild ? 'sidebar-account sidebar-account--customer' : 'sidebar-account'}>
           {instanceAdmin.isInstanceAdmin && (

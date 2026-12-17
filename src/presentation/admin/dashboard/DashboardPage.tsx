@@ -1,4 +1,4 @@
-import { BarChart3, Radio, TreePine } from 'lucide-react';
+import { BarChart3, Pencil, Radio, TreePine } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
@@ -7,62 +7,26 @@ import { useSurveyList } from '../../../application/surveys/useSurveyList';
 import { useWorkspaceScope } from '../../../application/workspaces/WorkspaceScopeProvider';
 import type { SurveySummary } from '../../../domain/surveys/survey';
 import { Panel } from '../../shared/components/Panel';
+import { SurveyCreateActions } from '../../shared/components/SurveyCreateActions';
 
 export function DashboardPage() {
   const workspaceScope = useWorkspaceScope();
   const { data: surveys = [], error, isError, isLoading } = useSurveyList();
   const activeSurveys = surveys.filter(isActiveSurvey);
   const draftSurveys = surveys.filter((survey) => survey.status === 'draft');
-  const heroSurvey = getDashboardHeroSurvey(surveys);
   const scopedSurveyCount = formatScopedSurveyCount(surveys.length, workspaceScope);
 
   return (
     <div className="page">
-      <header className="page-header">
+      <header className="dashboard-hero">
         <div>
-          <p className="eyebrow">Oversikt</p>
           <h1>Dashboard</h1>
+          <p>Her har du oversikten du trenger</p>
         </div>
-        <Link className="button button--primary" to={routes.newSurvey}>
-          Nytt skjema
-        </Link>
+        <SurveyCreateActions />
       </header>
 
-      <section
-        className="dashboard-hero"
-        aria-labelledby="dashboard-current-title"
-      >
-        <div>
-          <p className="eyebrow">{getDashboardHeroEyebrow(heroSurvey)}</p>
-          <h2 id="dashboard-current-title">
-            {heroSurvey?.title ?? 'Bygg ditt første skjema'}
-          </h2>
-          <p>
-            {heroSurvey
-              ? formatSurveySummary(heroSurvey, activeSurveys.length)
-              : 'Når du oppretter et skjema, dukker status og videre arbeid opp her.'}
-          </p>
-        </div>
-        <Link
-          className="button dashboard-hero__action"
-          to={
-            heroSurvey
-              ? getPrimarySurveyRoute(heroSurvey)
-              : routes.newSurvey
-          }
-        >
-          {heroSurvey?.liveOnly
-            ? <Radio size={18} aria-hidden="true" />
-            : <BarChart3 size={18} aria-hidden="true" />}
-          {heroSurvey?.status === 'draft' || heroSurvey?.liveOnly
-            ? 'Rediger skjema'
-            : heroSurvey
-              ? 'Se resultater'
-              : 'Nytt skjema'}
-        </Link>
-      </section>
-
-      <div className="metric-grid">
+      <div className="metric-grid dashboard-metrics">
         <DashboardMetricCard
           title="Skjemaer"
           subtitle={`${surveys.length} totalt`}
@@ -81,7 +45,7 @@ export function DashboardPage() {
       </div>
 
       {isLoading ? (
-        <Panel title="Aktive skjemaer" subtitle="Henter skjemaer fra Supabase." />
+        <Panel title="Siste skjemaer" subtitle="Henter skjemaer …" />
       ) : null}
 
       {isError ? (
@@ -90,12 +54,22 @@ export function DashboardPage() {
         </div>
       ) : null}
 
-      {!isLoading && !isError ? (
-        <section className="panel dashboard-recent-panel">
+      {!isLoading && !isError && surveys.length === 0 ? (
+        <Panel
+          className="dashboard-empty-panel"
+          title="Lag et skjema eller en liveøkt"
+          subtitle="Del et skjema med en lenke, eller la deltakerne skanne en QR-kode og svare mens du presenterer."
+        >
+          <SurveyCreateActions />
+        </Panel>
+      ) : null}
+
+      {!isLoading && !isError && surveys.length > 0 ? (
+        <section className="panel dashboard-recent-panel" aria-labelledby="recent-surveys-title">
           <Link className="dashboard-panel-header-link" to={routes.surveys}>
             <div className="panel__header">
               <div>
-                <h2>Siste skjemaer</h2>
+                <h2 id="recent-surveys-title">Siste skjemaer</h2>
                 <p>{scopedSurveyCount}</p>
               </div>
             </div>
@@ -104,6 +78,7 @@ export function DashboardPage() {
             {surveys.map((survey) => {
               const displayState = getSurveyDisplayState(survey);
               const isLive = displayState === 'active' && !survey.liveOnly;
+              const { to, label, Icon } = getSurveyAction(survey);
 
               return (
                 <Link
@@ -111,7 +86,7 @@ export function DashboardPage() {
                     isLive ? ' table-list__row--live' : ''
                   }`}
                   key={survey.id}
-                  to={getPrimarySurveyRoute(survey)}
+                  to={to}
                 >
                   <span>{survey.title}</span>
                   <span className="table-list__row-meta">
@@ -126,18 +101,13 @@ export function DashboardPage() {
                       </span>
                     ) : null}
                   </span>
+                  <span className="button button--secondary dashboard-survey-action">
+                    <Icon size={17} aria-hidden="true" />
+                    {label}
+                  </span>
                 </Link>
               );
             })}
-            {surveys.length === 0 ? (
-              <Link
-                className="table-list__row table-list__row--link"
-                to={routes.newSurvey}
-              >
-                <span>Ingen skjemaer ennå</span>
-                <span>Opprett første</span>
-              </Link>
-            ) : null}
           </div>
         </section>
       ) : null}
@@ -174,97 +144,14 @@ const displayStateLabel = {
   closed: 'Lukket',
 } satisfies Record<SurveyDisplayState, string>;
 
-function formatSurveySummary(survey: SurveySummary, activeSurveyCount = 0) {
-  const displayState = getSurveyDisplayState(survey);
-
-  if (displayState === 'active') {
-    if (survey.liveOnly) {
-      return 'Start eller åpne liveøkten fra skjemaredigeringen.';
-    }
-
-    const activeCountText =
-      activeSurveyCount > 1
-        ? `${activeSurveyCount} aktive skjemaer pågår nå. `
-        : '';
-
-    if (survey.endsAt) {
-      return `${activeCountText}Dette skjemaet er åpent til ${formatDate(
-        survey.endsAt,
-      )}.`;
-    }
-
-    return `${activeCountText}Dette skjemaet er publisert uten sluttdato.`;
+function getSurveyAction(survey: SurveySummary) {
+  if (survey.liveOnly) {
+    return { to: routes.editSurvey(survey.id), label: 'Rediger liveøkt', Icon: Radio };
   }
-
-  if (displayState === 'draft') {
-    return 'Utkastet er klart for videre redigering og spørsmål.';
+  if (survey.status === 'draft') {
+    return { to: routes.editSurvey(survey.id), label: 'Rediger skjema', Icon: Pencil };
   }
-
-  if (displayState === 'scheduled') {
-    return survey.startsAt
-      ? `Skjemaet er planlagt og starter ${formatDate(survey.startsAt)}.`
-      : 'Skjemaet er planlagt, men mangler startdato.';
-  }
-
-  if (displayState === 'finished') {
-    return survey.endsAt
-      ? `Skjemaet er ferdig. Det sluttet ${formatDate(survey.endsAt)}.`
-      : 'Skjemaet er ferdig.';
-  }
-
-  if (displayState === 'closed') {
-    return 'Skjemaet er lukket for nye besvarelser.';
-  }
-
-  return 'Skjemaet er klart.';
-}
-
-function getDashboardHeroEyebrow(survey: SurveySummary | null) {
-  if (!survey) {
-    return 'Kom i gang';
-  }
-
-  const displayState = getSurveyDisplayState(survey);
-
-  if (survey.liveOnly && displayState === 'active') {
-    return 'Liveøkt';
-  }
-
-  return heroEyebrowLabel[displayState];
-}
-
-function getDashboardHeroSurvey(surveys: SurveySummary[]) {
-  const activeSurveys = surveys.filter(isActiveSurvey);
-
-  if (activeSurveys.length > 0) {
-    return [...activeSurveys].sort(compareActiveSurveyPriority)[0] ?? null;
-  }
-
-  return surveys[0] ?? null;
-}
-
-function compareActiveSurveyPriority(
-  firstSurvey: SurveySummary,
-  secondSurvey: SurveySummary,
-) {
-  const firstEndsAt = getDateTime(firstSurvey.endsAt) ?? Number.POSITIVE_INFINITY;
-  const secondEndsAt =
-    getDateTime(secondSurvey.endsAt) ?? Number.POSITIVE_INFINITY;
-
-  if (firstEndsAt !== secondEndsAt) {
-    return firstEndsAt - secondEndsAt;
-  }
-
-  return (
-    (getDateTime(secondSurvey.updatedAt) ?? 0) -
-    (getDateTime(firstSurvey.updatedAt) ?? 0)
-  );
-}
-
-function getPrimarySurveyRoute(survey: SurveySummary) {
-  return survey.status === 'draft' || survey.liveOnly
-    ? routes.editSurvey(survey.id)
-    : routes.results(survey.id);
+  return { to: routes.results(survey.id), label: 'Se resultater', Icon: BarChart3 };
 }
 
 function formatScopedSurveyCount(
@@ -321,29 +208,4 @@ function getSurveyDisplayState(survey: SurveySummary): SurveyDisplayState {
   }
 
   return 'active';
-}
-
-const heroEyebrowLabel = {
-  draft: 'Fortsett utkast',
-  scheduled: 'Planlagt',
-  active: 'Pågår nå',
-  finished: 'Ferdig',
-  closed: 'Lukket',
-} satisfies Record<SurveyDisplayState, string>;
-
-function getDateTime(value: string | null) {
-  if (!value) {
-    return null;
-  }
-
-  const dateTime = new Date(value).getTime();
-  return Number.isNaN(dateTime) ? null : dateTime;
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('nb-NO', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(new Date(value));
 }

@@ -165,8 +165,11 @@ https://svario.no/**
 
 ## Live survey pilot
 
-Choose **Liveøkt** under **Varighet** and combine single-select questions, scales
-and free text in an anonymous survey. **Start liveøkt** opens the QR lobby directly from the editor.
+Choose **Liveøkt** next to **Nytt skjema** on the dashboard to create an anonymous
+live survey without scheduling it. **Lagre og legg til spørsmål** takes you to
+the editor, where you can combine single-select questions, scales and free text.
+**Start liveøkt** opens the QR lobby. The standard survey builder also offers
+**Liveøkt** under **Varighet**.
 You can also start a live session from a published survey with ordinary duration.
 Use **Vis første spørsmål** and **Neste spørsmål** to control the mobile screens.
 Finished sessions are under **Tidligere liveøkter** on the survey editor. The QR code stays the same

@@ -15,6 +15,7 @@ export const routes = {
   surveys: '/surveys',
   surveysFocus: (focus: 'active' | 'draft') => `/surveys?focus=${focus}`,
   newSurvey: '/surveys/new',
+  newLiveSurvey: '/surveys/new/live',
   editSurvey: (surveyId: string) => `/surveys/${surveyId}/edit`,
   editSurveyDuration: (surveyId: string) =>
     `/surveys/${surveyId}/edit#duration`,

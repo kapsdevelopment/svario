@@ -1,6 +1,6 @@
 import { Save } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useMatch, useNavigate } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
 import { useAuth } from '../../../application/auth/AuthProvider';
@@ -9,19 +9,22 @@ import { useCreateSurveyDraft } from '../../../application/surveys/useCreateSurv
 import { useWorkspaceScope } from '../../../application/workspaces/WorkspaceScopeProvider';
 import type { SurveyResponseMode } from '../../../domain/surveys/survey';
 import { Panel } from '../../shared/components/Panel';
-import { SurveyDurationPresets, type SurveyDurationPreset } from './SurveyDurationPresets';
+import { LiveSurveySetupNote, SurveyDurationPresets, type SurveyDurationPreset } from './SurveyDurationPresets';
 
 export function SurveyCreatePage() {
   const { account } = useAuth();
   const workspaceScope = useWorkspaceScope();
   const createSurveyDraft = useCreateSurveyDraft();
   const navigate = useNavigate();
+  const liveSetup = useMatch(routes.newLiveSurvey) !== null;
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [responseMode, setResponseMode] =
+  const [selectedResponseMode, setResponseMode] =
     useState<SurveyResponseMode>('anonymous');
-  const [liveOnly, setLiveOnly] = useState(false);
+  const [selectedLiveOnly, setLiveOnly] = useState(false);
+  const liveOnly = liveSetup || selectedLiveOnly;
+  const responseMode = liveSetup ? 'anonymous' : selectedResponseMode;
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -45,7 +48,7 @@ export function SurveyCreatePage() {
 
     const normalizedTitle = title.trim();
     if (!normalizedTitle) {
-      setValidationError('Skjemaet må ha en tittel.');
+      setValidationError(liveSetup ? 'Liveøkten må ha en tittel.' : 'Skjemaet må ha en tittel.');
       return;
     }
 
@@ -90,7 +93,7 @@ export function SurveyCreatePage() {
       return;
     }
 
-    navigate(routes.editSurveyQuestions(createdSurveyId));
+    navigate(routes.editSurveyQuestions(createdSurveyId), { state: { liveSetup } });
   }
 
   return (
@@ -98,7 +101,7 @@ export function SurveyCreatePage() {
       <header className="page-header">
         <div>
           <p className="eyebrow">Skjemabygger</p>
-          <h1>Nytt skjema</h1>
+          <h1>{liveSetup ? 'Ny liveøkt' : 'Nytt skjema'}</h1>
         </div>
       </header>
 
@@ -106,69 +109,75 @@ export function SurveyCreatePage() {
         title="Grunninfo"
         subtitle={getCreatePanelSubtitle(workspaceScope)}
       >
-        <form className="form-stack" onSubmit={handleSubmit}>
+        <form className={liveSetup ? 'form-stack live-setup-form' : 'form-stack'} onSubmit={handleSubmit}>
           <label>
             Tittel
             <input
               type="text"
               value={title}
-              placeholder="Medarbeiderpuls juni"
+              placeholder={liveSetup ? 'Fagdag i juni' : 'Medarbeiderpuls juni'}
               onChange={(event) => setTitle(event.target.value)}
             />
           </label>
           <label>
             Beskrivelse
             <textarea
-              rows={4}
+              rows={liveSetup ? 2 : 4}
               value={description}
-              placeholder="Kort intro til respondentene"
+              placeholder={liveSetup ? 'Kort beskrivelse av økten (valgfritt)' : 'Kort intro til respondentene'}
               onChange={(event) => setDescription(event.target.value)}
             />
           </label>
-          <div className="survey-create-meta-grid">
-            <label>
-              Besvarelser
-              <select
-                value={responseMode}
-                onChange={(event) =>
-                  setResponseMode(event.target.value as SurveyResponseMode)
-                }
-              >
-                <option value="anonymous">Anonyme</option>
-                <option value="identified">Identifiserte</option>
-              </select>
-            </label>
-          </div>
-          {!liveOnly ? (
-            <div className="survey-create-date-grid">
-              <label>
-                Starter
-                <input
-                  type="datetime-local"
-                  value={startsAt}
-                  onChange={(event) => setStartsAt(event.target.value)}
-                />
-              </label>
-              <label>
-                Slutter
-                <input
-                  type="datetime-local"
-                  value={endsAt}
-                  onChange={(event) => setEndsAt(event.target.value)}
-                />
-              </label>
-            </div>
-          ) : null}
-          <SurveyDurationPresets
-            disabled={isSaving}
-            liveOnly={liveOnly}
-            onDurationPreset={handleDurationPreset}
-            onLiveOnlyChange={(selected) => {
-              setLiveOnly(selected);
-              setValidationError(null);
-            }}
-          />
-          {liveOnly ? <p>Verten åpner og avslutter svaringen. Liveøkter bruker anonyme svar.</p> : null}
+          {liveSetup ? (
+            <LiveSurveySetupNote />
+          ) : (
+            <>
+              <div className="survey-create-meta-grid">
+                <label>
+                  Besvarelser
+                  <select
+                    value={responseMode}
+                    onChange={(event) =>
+                      setResponseMode(event.target.value as SurveyResponseMode)
+                    }
+                  >
+                    <option value="anonymous">Anonyme</option>
+                    <option value="identified">Identifiserte</option>
+                  </select>
+                </label>
+              </div>
+              {!liveOnly ? (
+                <div className="survey-create-date-grid">
+                  <label>
+                    Starter
+                    <input
+                      type="datetime-local"
+                      value={startsAt}
+                      onChange={(event) => setStartsAt(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Slutter
+                    <input
+                      type="datetime-local"
+                      value={endsAt}
+                      onChange={(event) => setEndsAt(event.target.value)}
+                    />
+                  </label>
+                </div>
+              ) : null}
+              <SurveyDurationPresets
+                disabled={isSaving}
+                liveOnly={liveOnly}
+                onDurationPreset={handleDurationPreset}
+                onLiveOnlyChange={(selected) => {
+                  setLiveOnly(selected);
+                  setValidationError(null);
+                }}
+              />
+              {liveOnly ? <p>Verten åpner og avslutter svaringen. Liveøkter bruker anonyme svar.</p> : null}
+            </>
+          )}
           {validationError ? (
             <div className="form-alert form-alert--error" role="alert">
               {validationError}
@@ -189,7 +198,7 @@ export function SurveyCreatePage() {
               disabled={isSaving}
             >
               <Save size={18} aria-hidden="true" />
-              {isSaving ? 'Lagrer...' : 'Lagre utkast'}
+              {isSaving ? 'Lagrer...' : liveSetup ? 'Lagre og legg til spørsmål' : 'Lagre utkast'}
             </button>
           </div>
         </form>

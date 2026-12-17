@@ -10,6 +10,16 @@ const durationPresets = [
 
 export type SurveyDurationPreset = (typeof durationPresets)[number];
 
+export function LiveSurveySetupNote() {
+  return (
+    <p className="live-setup-note">
+      <Radio size={20} aria-hidden="true" />
+      Deltakerne skanner QR-koden og svarer anonymt på mobilen.
+      Du velger når neste spørsmål vises.
+    </p>
+  );
+}
+
 export function SurveyDurationPresets({
   disabled,
   liveOnly,

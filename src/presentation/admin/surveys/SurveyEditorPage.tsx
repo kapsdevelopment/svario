@@ -64,7 +64,7 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { Panel } from '../../shared/components/Panel';
 import { LiveSurveyPanel } from '../live/LiveSurveyPanel';
 import { createQuestionDraft, defaultOptionText, QuestionForm, type QuestionDraft } from './QuestionForm';
-import { SurveyDurationPresets, type SurveyDurationPreset } from './SurveyDurationPresets';
+import { LiveSurveySetupNote, SurveyDurationPresets, type SurveyDurationPreset } from './SurveyDurationPresets';
 import { useSurveyPublicationControls } from './SurveyPublicationControls';
 
 const questionTypeLabels = {
@@ -296,9 +296,12 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
   const [basicDescription, setBasicDescription] = useState(
     survey.description ?? '',
   );
-  const [basicResponseMode, setBasicResponseMode] =
+  const liveSetup = survey.liveOnly && location.state?.liveSetup === true;
+  const [selectedResponseMode, setBasicResponseMode] =
     useState(survey.responseMode);
-  const [basicLiveOnly, setBasicLiveOnly] = useState(survey.liveOnly);
+  const [selectedLiveOnly, setBasicLiveOnly] = useState(survey.liveOnly);
+  const basicResponseMode = liveSetup ? 'anonymous' : selectedResponseMode;
+  const basicLiveOnly = liveSetup || selectedLiveOnly;
   const [basicStartsAt, setBasicStartsAt] = useState(
     toDateTimeInputValue(survey.startsAt),
   );
@@ -1150,57 +1153,62 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
             </label>
           </div>
 
-          <div id="duration" className="basic-info-form__secondary scroll-anchor">
-            <label>
-              Besvarelser
-              <select
-                value={basicResponseMode}
-                disabled={survey.responseCount > 0 || updateBasicInfo.isPending}
-                onChange={(event) =>
-                  setBasicResponseMode(
-                    event.target.value as SurveySummary['responseMode'],
-                  )
-                }
-              >
-                <option value="anonymous">Anonyme</option>
-                <option value="identified">Identifiserte</option>
-              </select>
-            </label>
-            {!basicLiveOnly ? (
-              <>
+          {liveSetup ? (
+            <LiveSurveySetupNote />
+          ) : (
+            <>
+              <div id="duration" className="basic-info-form__secondary scroll-anchor">
                 <label>
-                  Starter
-                  <input
-                    type="datetime-local"
-                    value={basicStartsAt}
-                    disabled={updateBasicInfo.isPending}
-                    onChange={(event) => setBasicStartsAt(event.target.value)}
-                  />
+                  Besvarelser
+                  <select
+                    value={basicResponseMode}
+                    disabled={survey.responseCount > 0 || updateBasicInfo.isPending}
+                    onChange={(event) =>
+                      setBasicResponseMode(
+                        event.target.value as SurveySummary['responseMode'],
+                      )
+                    }
+                  >
+                    <option value="anonymous">Anonyme</option>
+                    <option value="identified">Identifiserte</option>
+                  </select>
                 </label>
-                <label>
-                  Slutter
-                  <input
-                    type="datetime-local"
-                    value={basicEndsAt}
-                    disabled={updateBasicInfo.isPending}
-                    onChange={(event) => setBasicEndsAt(event.target.value)}
-                  />
-                </label>
-              </>
-            ) : null}
-          </div>
+                {!basicLiveOnly ? (
+                  <>
+                    <label>
+                      Starter
+                      <input
+                        type="datetime-local"
+                        value={basicStartsAt}
+                        disabled={updateBasicInfo.isPending}
+                        onChange={(event) => setBasicStartsAt(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Slutter
+                      <input
+                        type="datetime-local"
+                        value={basicEndsAt}
+                        disabled={updateBasicInfo.isPending}
+                        onChange={(event) => setBasicEndsAt(event.target.value)}
+                      />
+                    </label>
+                  </>
+                ) : null}
+              </div>
 
-          <SurveyDurationPresets
-            disabled={!canEditSurvey || updateBasicInfo.isPending}
-            liveOnly={basicLiveOnly}
-            onDurationPreset={handleBasicDurationPreset}
-            onLiveOnlyChange={(selected) => {
-              setBasicLiveOnly(selected);
-              setBasicValidationError(null);
-              setBasicMessage(null);
-            }}
-          />
-
+              <SurveyDurationPresets
+                disabled={!canEditSurvey || updateBasicInfo.isPending}
+                liveOnly={basicLiveOnly}
+                onDurationPreset={handleBasicDurationPreset}
+                onLiveOnlyChange={(selected) => {
+                  setBasicLiveOnly(selected);
+                  setBasicValidationError(null);
+                  setBasicMessage(null);
+                }}
+              />
+            </>
+          )}
           {survey.responseCount > 0 ? (
             <div className="form-alert form-alert--info" role="status">
               Svarmodus er låst fordi skjemaet har innsendte svar.

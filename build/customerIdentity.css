@@ -49,7 +49,6 @@
 [data-c-identity] .c-receipt__ref { font-size: .85rem; color: #515c63; }
 [data-c-identity] .sidebar .brand { flex-wrap: wrap; gap: .3rem .8rem; }
 [data-c-identity] .sidebar .brand__logo { width: 7.8rem; height: 3.8rem; object-position: left center; }
-[data-c-identity] .sidebar__cta { background: var(--svario-customer-accent); }
 @media (max-width: 420px) {
   [data-c-identity] :is(.respondent-page,.auth-page) { padding: 12px; }
   [data-c-identity] .c-masthead { gap: .25rem .5rem; padding-block: .5rem; }

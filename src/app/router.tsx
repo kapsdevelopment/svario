@@ -162,6 +162,10 @@ export const router = createHashRouter([
         element: page(<SurveyCreatePage />),
       },
       {
+        path: routes.newLiveSurvey,
+        element: page(<SurveyCreatePage />),
+      },
+      {
         path: '/surveys/:surveyId/edit',
         element: page(<SurveyEditorPage />),
       },
