@@ -8,6 +8,7 @@ import type {
   SurveyPrivacySettings,
 } from '../surveys/survey';
 import { getScaleStats } from '../surveys/scaleResults';
+import type { ReactionCounts } from './liveReactions';
 
 export type LiveSurveyStatus = 'lobby' | 'question' | 'closed';
 export const liveTextLimit = 140;
@@ -36,6 +37,8 @@ export type LiveSurveyResult = {
 };
 
 type LiveSurveyState = {
+  // Absent on older servers, null when reactions are switched off.
+  reactionKey?: string | null;
   title: string;
   status: LiveSurveyStatus;
   step: number;
@@ -44,6 +47,7 @@ type LiveSurveyState = {
 };
 
 export type LiveSurveyHostState = LiveSurveyState & {
+  reactionCounts?: ReactionCounts | null;
   id: string;
   surveyId: string;
   results: LiveSurveyResult[];

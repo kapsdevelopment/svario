@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   advanceLiveSurvey,
@@ -7,9 +8,12 @@ import {
   getLiveSurveyStatus,
   listLiveSurveySessions,
   moderateLiveSurveyText,
+  sendLiveSurveyReactions,
+  setLiveSurveyReactions,
   startLiveSurvey,
   submitLiveSurveyVote,
 } from '../../data/live/liveSurveyRepository';
+import { maxReactionBatch, type LiveReaction } from '../../domain/live/liveReactions';
 import type { LiveSurveyAnswer } from '../../domain/live/liveSurvey';
 import { useAuth } from '../auth/AuthProvider';
 import { surveyEditorQueryKey } from '../surveys/useSurveyEditor';
@@ -57,9 +61,57 @@ export function useLiveSurveyHost(sessionId: string) {
     refetchInterval: (query) => {
       const session = query.state.data;
       if (session === null || session?.status === 'closed') return false;
-      return pollInterval;
+      return session?.status === 'question' && session.reactionKey ? 850 : pollInterval;
     },
   });
+}
+
+export function useSetLiveSurveyReactions(sessionId: string) {
+  const { account } = useAuth();
+  const client = useQueryClient();
+  const queryKey = hostKey(sessionId, account?.id);
+  return useMutation({
+    mutationFn: (enabled: boolean) => setLiveSurveyReactions(sessionId, enabled),
+    onSuccess: async (session) => {
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, session);
+    },
+    onError: () => { void client.invalidateQueries({ queryKey }); },
+  });
+}
+
+// No mutation retries or offline replay: a reaction belongs to this slide only.
+export function useLiveReactionSender(sessionId: string, step: number, voterKey: string, reactionKey: string) {
+  const [failed, setFailed] = useState(false);
+  const enqueue = useRef<(reaction: LiveReaction) => void>(() => {});
+  useEffect(() => {
+    const pending: LiveReaction[] = [];
+    let timer: number | undefined;
+    let disposed = false;
+    let nextSend = 0;
+    function schedule() {
+      if (disposed || timer !== undefined || !pending.length) return;
+      // Keep at most one request in flight, even on a slow mobile connection.
+      timer = window.setTimeout(async () => {
+        nextSend = Date.now() + 950;
+        const sent = await sendLiveSurveyReactions(sessionId, step, voterKey, reactionKey, pending.splice(0))
+          .catch(() => false);
+        if (!disposed) setFailed(!sent);
+        timer = undefined;
+        schedule();
+      }, Math.max(100, nextSend - Date.now()));
+    }
+    enqueue.current = (reaction) => {
+      if (pending.length === maxReactionBatch) pending.shift();
+      pending.push(reaction);
+      schedule();
+    };
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+    };
+  }, [sessionId, step, voterKey, reactionKey]);
+  return { send: (reaction: LiveReaction) => enqueue.current(reaction), failed };
 }
 
 export function useAdvanceLiveSurvey(sessionId: string) {

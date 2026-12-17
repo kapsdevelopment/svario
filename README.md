@@ -178,6 +178,16 @@ closes after eight hours or when the survey ends, whichever comes first.
 Session data is kept for up to 30 days, or less if the survey specifies a
 shorter retention period.
 
+**Reaksjoner** is on by default. The host can toggle it in the QR lobby or
+during a question. After submitting an answer, participants can swipe to select
+an emoji and tap the center repeatedly. Each new reaction received by the
+projector rises over the right third of the results, below the QR code.
+The results keep their full width whether reactions are on or off.
+Reactions never count as answers or appear in the summary.
+Temporary counters are cleared when the host changes questions,
+disables reactions or ends the session. If a session expires unattended,
+its counters are inaccessible and deleted with the session.
+
 Free-text questions become live word clouds. Each participant can send one short
 answer (up to 140 characters) per question. A repeated word counts once per answer.
 The cloud shows up to 36 frequent words. Remind participants to avoid personal details.
@@ -199,7 +209,7 @@ SVARIO_LIVE_TEST_KEY='<local public key>' npm run test:live
 
 Set `SVARIO_LIVE_TEST_URL` if the local API uses a different port. The test
 creates temporary users and a survey, runs 50 clients against the same room
-and checks the results, private moderation, retry behavior, host permissions and the race between
+and checks the results, repeated reactions, private moderation, retry behavior, host permissions and the race between
 closing a question and submitting answers. It also verifies withdrawing and
 republishing a survey, closing with preserved answers, and the race between
 withdrawing and receiving the first response. It reports local request timings.

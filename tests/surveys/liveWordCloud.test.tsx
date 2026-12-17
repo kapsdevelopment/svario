@@ -46,7 +46,7 @@ it.each([true, false])('preserves an unsent answer across polls and explains mod
   const sessionId = '12345678-1234-1234-1234-123456789abc';
   const state = {
     title: 'Test', question, questionCount: 2, step: 0, status: 'question',
-    selectedOptionId: null, textSubmitted: false, privacy: {}, moderateText,
+    selectedOptionId: null, textSubmitted: false, privacy: {}, moderateText, reactionKey: 'enabled',
   };
   rpc.mockImplementation(async (name) => ({
     data: name === 'get_live_survey_status' ? { ...state } : true, error: null,
@@ -61,6 +61,7 @@ it.each([true, false])('preserves an unsent answer across polls and explains mod
     </QueryClientProvider>,
   );
   const field = await screen.findByRole('textbox', { name: question.prompt }) as HTMLTextAreaElement;
+  expect(screen.queryByRole('region', { name: 'Reaksjoner' })).toBeNull();
   const send = screen.getByRole('button', { name: 'Send svar' }) as HTMLButtonElement;
   expect(screen.getByText(moderateText ? /Verten godkjenner/ : /vises direkte/)).toBeTruthy();
   expect(field.maxLength).toBe(140);
@@ -75,7 +76,9 @@ it.each([true, false])('preserves an unsent answer across polls and explains mod
     p_text: 'Glede', p_question_id: question.id, p_step: 0, p_session_id: sessionId,
   }));
   expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.getByRole('region', { name: 'Reaksjoner' })).toBeTruthy();
   state.step = 1;
   await client.refetchQueries();
   await waitFor(() => expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(''));
+  expect(screen.queryByRole('region', { name: 'Reaksjoner' })).toBeNull();
 });

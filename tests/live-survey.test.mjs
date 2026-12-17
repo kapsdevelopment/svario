@@ -472,6 +472,12 @@ test('50 participants move from choice to moderated text to scale, with private 
     assert.ok(votes.every(({ value }) => value === true));
     assert.deepEqual((await host()).results[0].texts, []);
     assert.equal((await host()).results[0].pendingCount, 50);
+    assert.equal(await read(first.actor.rpc('send_live_survey_reactions', {
+      ...session, p_step: 1, p_voter_key: first.key, p_reaction_key: opened.reactionKey,
+      p_reactions: ['clap', 'clap'],
+    })), true);
+    assert.deepEqual((await host()).reactionCounts, { clap: 2 });
+    assert.deepEqual((await host()).results[0].texts, []);
     assert.ok(!JSON.stringify(await host()).includes('blåbær'));
     assert.equal((await status({ ...first, actor: client() })).textSubmitted, true);
     assert.equal((await status({ ...first, key: randomUUID() })).textSubmitted, false);
@@ -552,4 +558,76 @@ test('direct text mode supports removal and remembers the first anonymous respon
   await read(owner.rpc('advance_live_survey', { ...session, p_step: 2, p_finish: true }));
   assert.ok((await actor.rpc('submit_live_survey_text', { ...answer, p_voter_key: randomUUID() })).error);
   assert.deepEqual(await read(publicationActions(owner, survey.id)), [{ survey_id: survey.id, action: 'close' }]);
+});
+
+test('only voters can react, and 50 simultaneous bursts stay separate from answers', { timeout: 60000 }, async (t) => {
+  const owner = await signUp();
+  const outsider = await signUp();
+  const survey = await createSurvey(owner, { p_live_only: true });
+  t.after(() => read(owner.rpc('delete_survey', { p_survey_id: survey.id })));
+  const session = { p_session_id: await read(owner.rpc('start_live_survey', { p_survey_id: survey.id })) };
+  const voters = Array.from({ length: 50 }, () => ({ actor: client(), key: randomUUID() }));
+  const [first] = voters;
+  const host = () => read(owner.rpc('get_live_survey_host', session));
+  const status = () => read(first.actor.rpc('get_live_survey_status', { ...session, p_voter_key: first.key }));
+  const toggle = (actor, enabled) => actor.rpc('set_live_survey_reactions', { ...session, p_enabled: enabled });
+  const advance = (step) => read(owner.rpc('advance_live_survey', {
+    ...session, p_step: step, p_finish: step === 1,
+  }));
+  const vote = ({ actor, key }, step, question = survey.questions[step]) => read(actor.rpc('submit_live_survey_vote', {
+    ...session, p_step: step, p_voter_key: key, p_question_id: survey.questions[step].id,
+    p_option_id: question.options[0].id,
+  }));
+  const react = ({ actor, key }, step, reactionKey, reactions = ['like']) => read(actor.rpc('send_live_survey_reactions', {
+    ...session, p_step: step, p_voter_key: key, p_reaction_key: reactionKey, p_reactions: reactions,
+  }));
+
+  for (const actor of [owner, outsider, first.actor]) {
+    assert.ok((await actor.schema('app_private').from('live_survey_reactions').select('*')).error);
+  }
+  assert.ok((await toggle(outsider, false)).error);
+  assert.ok((await toggle(first.actor, false)).error);
+  assert.equal((await status()).reactionKey, null);
+  assert.equal(await react(first, -1, (await host()).reactionKey), false);
+  assert.equal((await read(toggle(owner, false))).reactionKey, null);
+  await advance(-1);
+  assert.equal((await status()).reactionKey, null);
+  const { reactionKey } = await read(toggle(owner, true));
+  assert.ok(reactionKey);
+  assert.equal((await status()).reactionKey, reactionKey);
+  assert.equal(await react(first, 0, reactionKey), false);
+  await Promise.all(voters.map(voter => vote(voter, 0)));
+  for (const invalid of [[], ['arbitrary text'], ['like', null], Array(13).fill('like')]) {
+    assert.equal(await react(first, 0, reactionKey, invalid), false);
+  }
+  const burst = Array(10).fill('like').concat('fire', 'heart');
+  const batches = await Promise.all(voters.map(v => timed(react(v, 0, reactionKey, burst))));
+  assert.ok(batches.every(({value}) => value === true));
+  const before = await host();
+  assert.deepEqual(before.reactionCounts, { like: 500, fire: 50, heart: 50 });
+  assert.deepEqual(before.results[0].counts, { [survey.questions[0].options[0].id]: 50 });
+  assert.ok(!Object.hasOwn(await status(), 'reactionCounts'));
+  await delay(700);
+  const rapid = await Promise.all(Array.from({length: 5}, () => react(first, 0, reactionKey, ['clap', 'heart'])));
+  assert.equal(rapid.filter(Boolean).length, 1);
+  assert.deepEqual((await host()).reactionCounts, { like: 500, fire: 50, heart: 51, clap: 1 });
+  assert.equal((await read(toggle(owner, false))).reactionCounts, null);
+  assert.equal(await react(first, 0, reactionKey), false);
+  const resumed = await read(toggle(owner, true));
+  assert.notEqual(resumed.reactionKey, reactionKey);
+  assert.equal(await react(first, 0, reactionKey), false);
+  assert.deepEqual(resumed.reactionCounts, {});
+  assert.equal(await react(first, 0, resumed.reactionKey), true);
+  const scaleSlide = await advance(0);
+  assert.deepEqual(scaleSlide.reactionCounts, {});
+  assert.equal(await react(first, 0, resumed.reactionKey), false);
+  assert.equal(await react(first, 1, resumed.reactionKey), false);
+  await vote(first, 1, scaleSlide.results[0].question);
+  assert.equal(await react(first, 1, resumed.reactionKey), true);
+  const closed = await advance(1);
+  assert.equal(closed.reactionCounts, null);
+  assert.equal(closed.reactionKey, null);
+  assert.equal(await react(first, 1, resumed.reactionKey), false);
+  assert.ok((await toggle(owner, true)).error);
+  t.diagnostic('600 reactions across 50 clients. Local p95: ' + percentile95(batches.map(b => b.ms)) + ' ms.');
 });

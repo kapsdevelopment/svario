@@ -1131,6 +1131,20 @@ export type Database = {
         }
         Returns: Json
       }
+      send_live_survey_reactions: {
+        Args: {
+          p_session_id: string
+          p_step: number
+          p_voter_key: string
+          p_reaction_key: string
+          p_reactions: string[]
+        }
+        Returns: boolean
+      }
+      set_live_survey_reactions: {
+        Args: { p_session_id: string; p_enabled: boolean }
+        Returns: Json
+      }
       get_live_survey_host: {
         Args: {
           p_session_id: string

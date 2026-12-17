@@ -1,11 +1,11 @@
-import { ArrowLeft, Check, ChevronRight, Copy, Play, Radio, ShieldCheck, Square } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Copy, Play, Radio, ShieldCheck, Smile, Square } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
 import { getUserFacingErrorMessage } from '../../../application/errors/userFacingError';
-import { useAdvanceLiveSurvey, useLiveSurveyHost } from '../../../application/live/useLiveSurvey';
+import { useAdvanceLiveSurvey, useLiveSurveyHost, useSetLiveSurveyReactions } from '../../../application/live/useLiveSurvey';
 import { buildLiveWordCloud } from '../../../application/surveys/buildFreeTextWordCloud';
 import {
   getLiveSurveyResults,
@@ -16,6 +16,7 @@ import {
 import { Panel } from '../../shared/components/Panel';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { ChoiceResultView, LikertResultView, WordCloud } from '../results/ResultsPage';
+import { LiveReactionStream } from './LiveReactionStream';
 
 export function LiveSurveyHostPage() {
   const { sessionId } = useParams();
@@ -27,6 +28,7 @@ export function LiveSurveyHostPage() {
 function LiveSurveyHost({ sessionId }: { sessionId: string }) {
   const session = useLiveSurveyHost(sessionId);
   const advance = useAdvanceLiveSurvey(sessionId);
+  const reactions = useSetLiveSurveyReactions(sessionId);
   const [confirmation, setConfirmation] = useState<{ action: 'finish' | 'next' | 'moderate'; step: number } | null>(null);
 
   if (session.isPending) {
@@ -43,6 +45,8 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
   }
 
   const current = session.data;
+  const reactionsOn = reactions.isPending ? reactions.variables : Boolean(current.reactionKey);
+  const updating = advance.isPending || reactions.isPending;
   const dialog = confirmation?.step === current.step ? confirmation.action : null;
   function setDialog(action: 'finish' | 'next' | 'moderate' | null) {
     setConfirmation(action && { action, step: current.step });
@@ -58,6 +62,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
   const joinUrl = participantUrl.toString();
 
   function changeQuestion(finish: boolean) {
+    reactions.reset();
     const discardPending = (dialog === 'finish' || dialog === 'next') && pending > 0;
     advance.mutate({ step: current.step, finish, discardPending }, {
       onSuccess: (updated) => {
@@ -75,6 +80,20 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
           <span>Svario · Liveøkt</span>
           <strong>{current.title}</strong>
         </div>
+        {!isClosed && current.reactionKey !== undefined ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={reactionsOn}
+            className="live-reaction-toggle"
+            disabled={updating}
+            onClick={() => reactions.mutate(!reactionsOn)}
+          >
+            <Smile size={18} aria-hidden="true" />
+            Reaksjoner
+            <span aria-hidden="true">{reactionsOn ? 'På' : 'Av'}</span>
+          </button>
+        ) : null}
         {!isClosed && current.moderateText != null ? (
           <button className="live-moderation-link" type="button" onClick={() => setDialog('moderate')}>
             <ShieldCheck size={18} aria-hidden="true" />
@@ -104,7 +123,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
       ) : isClosed ? (
         <LiveSurveySummary session={current} />
       ) : currentResult ? (
-        <LiveQuestionSlide questionCount={current.questionCount} result={currentResult} url={joinUrl} />
+        <LiveQuestionSlide session={current} result={currentResult} url={joinUrl} showReactions={reactionsOn} />
       ) : null}
 
       <footer className="presentation-mode__footer live-survey-controls">
@@ -113,7 +132,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
             {!isLast ? (
               <button
                 className="button button--secondary"
-                disabled={advance.isPending}
+                disabled={updating}
                 onClick={() => setDialog('finish')}
                 type="button"
               >
@@ -124,15 +143,17 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
             <div className="live-survey-host__status" aria-live="polite">
               {(session.isRefetchError || session.fetchStatus === 'paused')
                 ? 'Mistet forbindelsen. Prøver igjen …'
-                : advance.isError
-                  ? getUserFacingErrorMessage(advance.error, 'Kunne ikke oppdatere økten. Prøv igjen.')
-                  : isLobby
-                    ? `${current.questionCount} spørsmål i økten`
-                    : 'Tar imot svar'}
+                : reactions.isError
+                  ? 'Kunne ikke endre reaksjonene. Prøv igjen.'
+                  : advance.isError
+                    ? getUserFacingErrorMessage(advance.error, 'Kunne ikke oppdatere økten. Prøv igjen.')
+                    : isLobby
+                      ? `${current.questionCount} spørsmål i økten`
+                      : 'Tar imot svar'}
             </div>
             <button
               className="button button--primary"
-              disabled={advance.isPending}
+              disabled={updating}
               onClick={() => isLast ? setDialog('finish') : pending > 0 ? setDialog('next') : changeQuestion(false)}
               type="button"
             >
@@ -189,7 +210,13 @@ function HostStatus({ title, detail, retry }: { title: string; detail?: string; 
   );
 }
 
-function LiveQuestionSlide({ questionCount, result, url }: { questionCount: number; result: LiveSurveyResult; url: string }) {
+function LiveQuestionSlide({ session, result, url, showReactions }: {
+  session: LiveSurveyHostState;
+  result: LiveSurveyResult;
+  url: string;
+  showReactions: boolean;
+}) {
+  const { questionCount, reactionKey, reactionCounts } = session;
   const { total, results, scale } = getLiveSurveyResults(result);
   const { question } = result;
 
@@ -228,6 +255,9 @@ function LiveQuestionSlide({ questionCount, result, url }: { questionCount: numb
           <ChoiceResultView chartType={question.chartType} colorMode={question.colorMode} results={results} />
         )}
       </div>
+      {showReactions && reactionKey && reactionCounts ? (
+        <LiveReactionStream key={result.step + reactionKey} counts={reactionCounts} />
+      ) : null}
     </section>
   );
 }

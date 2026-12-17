@@ -12,6 +12,7 @@ import { Panel } from '../../shared/components/Panel';
 import { RespondentPrivacyNotice } from '../respondent/RespondentPrivacyNotice';
 import { SurveyChoiceList } from '../respondent/SurveyChoiceList';
 import { SurveyScaleInput } from '../respondent/SurveyScaleInput';
+import { LiveReactionPicker } from './LiveReactionPicker';
 
 export function LiveSurveyParticipantPage() {
   const { sessionId } = useParams();
@@ -71,6 +72,7 @@ function LiveSurveyParticipant({ sessionId }: { sessionId: string }) {
       {status === 'question' && question ? (
         <LiveVoteForm
           key={step}
+          reactionKey={isOffline ? null : state.data.reactionKey}
           moderateText={state.data.moderateText}
           textSubmitted={state.data.textSubmitted}
           question={question}
@@ -96,6 +98,7 @@ function LiveSurveyParticipant({ sessionId }: { sessionId: string }) {
 }
 
 function LiveVoteForm({
+  reactionKey,
   moderateText,
   textSubmitted,
   question,
@@ -105,6 +108,7 @@ function LiveVoteForm({
   step,
   voterKey,
 }: {
+  reactionKey?: string | null;
   moderateText: boolean | null;
   textSubmitted: boolean;
   question: LiveSurveyQuestion;
@@ -119,9 +123,8 @@ function LiveVoteForm({
   const isText = question.type === 'free_text';
   const vote = useSubmitLiveSurveyVote(sessionId, voterKey, step, question.id);
   const confirmedOption = vote.data ?? savedOptionId;
-  const selected = confirmedOption ?? optionId;
   const confirmed = isText ? textSubmitted || vote.isSuccess : Boolean(confirmedOption);
-  const disabled = confirmed || vote.isPending;
+  const disabled = vote.isPending;
   const valid = isText ? liveAnswerWords(text).size > 0 : Boolean(optionId);
   const QuestionIcon = isText ? MessageSquareText : question.scaleVariant ? Gauge : ListChecks;
 
@@ -130,6 +133,36 @@ function LiveVoteForm({
     if (valid && !disabled) {
       vote.mutate(isText ? { text: text.trim() } : { optionId });
     }
+  }
+
+  if (confirmed) {
+    const choice = question.options.find(option => option.id === confirmedOption);
+    return (
+      <div className="live-survey-receipt">
+        <p className="eyebrow">Spørsmål {step + 1} av {questionCount}</p>
+        <div className="receipt-state" role="status">
+          <CheckCircle2 size={30} aria-hidden="true" />
+          <div>
+            <strong>Svar registrert</strong>
+            {choice ? <p>Ditt svar: {choice.label}</p> : null}
+            <p>
+              {step + 1 < questionCount
+                ? 'Neste spørsmål vises automatisk.'
+                : 'Venter på at verten avslutter økten.'}
+            </p>
+          </div>
+        </div>
+        {reactionKey ? (
+          <LiveReactionPicker
+            key={reactionKey}
+            sessionId={sessionId}
+            step={step}
+            voterKey={voterKey}
+            reactionKey={reactionKey}
+          />
+        ) : null}
+      </div>
+    );
   }
 
   return (
@@ -144,37 +177,35 @@ function LiveVoteForm({
           </div>
         </div>
         {isText ? (
-          !confirmed ? (
-            <div className="live-text-field">
-              <textarea
-                aria-labelledby="live-question-prompt"
-                aria-describedby="live-text-hint live-text-length"
-                disabled={disabled}
-                maxLength={liveTextLimit}
-                rows={3}
-                onChange={(event) => setText(event.target.value)}
-                placeholder="Skriv et ord eller en kort setning"
-                value={text}
-              />
-              <small id="live-text-length">{text.length} / {liveTextLimit} tegn</small>
-              <p id="live-text-hint">
-                {moderateText
-                  ? 'Verten godkjenner svar før ordene vises i ordskyen.'
-                  : 'Ordene vises direkte i ordskyen på storskjermen.'}
-                {' '}Unngå navn og personopplysninger.
-              </p>
-              {text.trim() && !valid ? (
-                <p role="status">Skriv et beskrivende ord med minst to tegn.</p>
-              ) : null}
-            </div>
-          ) : null
+          <div className="live-text-field">
+            <textarea
+              aria-labelledby="live-question-prompt"
+              aria-describedby="live-text-hint live-text-length"
+              disabled={disabled}
+              maxLength={liveTextLimit}
+              rows={3}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Skriv et ord eller en kort setning"
+              value={text}
+            />
+            <small id="live-text-length">{text.length} / {liveTextLimit} tegn</small>
+            <p id="live-text-hint">
+              {moderateText
+                ? 'Verten godkjenner svar før ordene vises i ordskyen.'
+                : 'Ordene vises direkte i ordskyen på storskjermen.'}
+              {' '}Unngå navn og personopplysninger.
+            </p>
+            {text.trim() && !valid ? (
+              <p role="status">Skriv et beskrivende ord med minst to tegn.</p>
+            ) : null}
+          </div>
         ) : question.scaleVariant ? (
           <SurveyScaleInput
             disabled={disabled}
             name={question.id}
             onChange={(value) => setOptionId(question.options.find((option) => option.value === value)?.id ?? '')}
             prompt={question.prompt}
-            selectedValue={question.options.find((option) => option.id === selected)?.value ?? null}
+            selectedValue={question.options.find((option) => option.id === optionId)?.value ?? null}
             values={question.options.map((option) => option.value)}
             variant={question.scaleVariant}
           />
@@ -185,37 +216,21 @@ function LiveVoteForm({
               name={question.id}
               onChange={(ids) => setOptionId(ids[0] ?? '')}
               options={question.options}
-              selectedIds={selected ? [selected] : []}
+              selectedIds={optionId ? [optionId] : []}
             />
           </div>
         )}
       </div>
-      {confirmed ? (
-        <div className="receipt-state" role="status">
-          <CheckCircle2 size={30} aria-hidden="true" />
-          <div>
-            <strong>Svar registrert</strong>
-            <p>
-              {step + 1 < questionCount
-                ? 'Neste spørsmål vises automatisk.'
-                : 'Venter på at verten avslutter økten.'}
-            </p>
-          </div>
+      {vote.isError ? (
+        <div className="form-alert form-alert--error" role="alert">
+          {getUserFacingErrorMessage(vote.error, 'Kunne ikke sende svaret. Prøv igjen.')}
         </div>
-      ) : (
-        <>
-          {vote.isError ? (
-            <div className="form-alert form-alert--error" role="alert">
-              {getUserFacingErrorMessage(vote.error, 'Kunne ikke sende svaret. Prøv igjen.')}
-            </div>
-          ) : null}
-          <div className="form-actions">
-            <button className="button button--primary" disabled={!valid || vote.isPending} type="submit">
-              {vote.isPaused ? 'Venter på nett …' : vote.isPending ? 'Sender …' : 'Send svar'}
-            </button>
-          </div>
-        </>
-      )}
+      ) : null}
+      <div className="form-actions">
+        <button className="button button--primary" disabled={!valid || vote.isPending} type="submit">
+          {vote.isPaused ? 'Venter på nett …' : vote.isPending ? 'Sender …' : 'Send svar'}
+        </button>
+      </div>
     </form>
   );
 }

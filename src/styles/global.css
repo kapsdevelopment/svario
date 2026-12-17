@@ -5780,11 +5780,125 @@ select {
   text-align: right;
 }
 
+.live-survey-receipt {
+  overflow-wrap: anywhere;
+}
+
+.live-reaction-picker {
+  width: min(100%, 344px);
+  margin: 0 auto 18px;
+  text-align: center;
+  color: #183a34;
+  padding: 8px 0;
+  contain: inline-size;
+}
+
+.live-reaction-picker h2 {
+  font-size: 1.05rem;
+}
+
+.live-reaction-picker p {
+  color: #596962;
+  font-size: 0.9rem;
+  text-wrap: balance;
+}
+
+.live-reaction-track {
+  --reaction-cell: 64px;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 6px auto;
+  height: 86px;
+  padding-inline: calc(50% - var(--reaction-cell) / 2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+}
+
+.live-reaction-track::-webkit-scrollbar {
+  display: none;
+}
+
+.live-reaction-track button {
+  flex: 0 0 var(--reaction-cell);
+  height: var(--reaction-cell);
+  display: grid;
+  place-items: center;
+  scroll-snap-align: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 1.85rem;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.live-reaction-track button[aria-current] {
+  background: #dce7df;
+  box-shadow: 0 0 0 3px #fffdf8, 0 0 0 5px #386557;
+  font-size: 2.25rem;
+}
+
+.live-reaction-track button[aria-current]:active {
+  background: #b8d2c4;
+}
+
+.live-reaction-track button:focus-visible {
+  outline: 3px solid #b8734a;
+  outline-offset: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-reaction-track button[aria-current] span {
+    animation: live-reaction-tap 245ms ease-out;
+  }
+}
+
+@keyframes live-reaction-tap {
+  0% { transform: scale(0.86); }
+  42% { transform: translateY(-5px) scale(1.18) rotate(-8deg); }
+  100% { transform: none; }
+}
+
+.live-survey-host .presentation-mode__topbar {
+  flex-wrap: wrap;
+}
+
+.live-survey-host .presentation-mode__topbar > div {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+
+.live-reaction-toggle:disabled {
+  cursor: wait;
+}
+
+.live-reaction-toggle span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.live-reaction-toggle[aria-checked="true"] span {
+  background: #dce7df;
+  color: #183a34;
+}
+
+.live-reaction-toggle,
 .live-moderation-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   border: 1px solid rgba(255, 253, 248, 0.35);
   border-radius: 8px;
   padding: 9px 12px;
@@ -5794,6 +5908,7 @@ select {
   cursor: pointer;
 }
 
+.live-reaction-toggle:hover,
 .live-moderation-link:hover {
   background: rgba(255, 253, 248, 0.2);
 }
@@ -5908,6 +6023,33 @@ select {
 
 .live-survey-slide {
   min-height: min(480px, 72vh);
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+}
+
+.live-survey-slide .presentation-slide__header {
+  display: flex;
+  overflow-wrap: anywhere;
+}
+
+.live-reaction-stream {
+  /* Overlay the last grid row only. The chart keeps its full width. */
+  position: absolute;
+  inset: 0 0 0 auto;
+  grid-column: 1 / -1;
+  grid-row: -2 / -1;
+  width: calc(100% / 3);
+  height: 100%;
+  z-index: 1;
+  opacity: 0.82;
+  pointer-events: none;
+}
+
+/* Let reactions pass over the bars while their labels stay readable. */
+.live-survey-slide:has(.live-reaction-stream) .result-bar-row > div:first-child {
+  position: relative;
+  z-index: 2;
+  text-shadow: 0 0 2px #fffdf8, 0 0 4px #fffdf8, 0 0 6px #fffdf8;
 }
 
 .live-survey-slide .presentation-slide__header p svg {
@@ -5936,7 +6078,7 @@ select {
 
 .live-survey-slide .result-bar-list {
   display: grid;
-  align-content: center;
+  align-content: safe center;
   overflow: auto;
   padding: 4px;
 }
@@ -6013,6 +6155,11 @@ select {
     grid-template-rows: auto 1fr auto;
   }
 
+  .live-survey-host:has(.live-survey-slide) {
+    grid-template-rows: auto minmax(480px, 1fr) auto;
+    height: 100svh;
+  }
+
   .live-moderation__answers li {
     flex-direction: column;
     align-items: stretch;
@@ -6033,6 +6180,10 @@ select {
 
   .live-survey-slide .presentation-slide__visual {
     overflow: auto;
+  }
+
+  .live-survey-slide .result-bar-list {
+    overflow: visible;
   }
 
   .live-survey-slide .result-layout--chart {

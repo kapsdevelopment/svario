@@ -1,3 +1,4 @@
+import type { LiveReaction } from '../../domain/live/liveReactions';
 import type {
   LiveSurveyAnswer,
   LiveSurveyHostState,
@@ -34,6 +35,25 @@ export async function getLiveSurveyHost(sessionId: string) {
   const { data, error } = await getClient().rpc('get_live_survey_host', { p_session_id: sessionId });
   if (error) throw error;
   return data as unknown as LiveSurveyHostState | null;
+}
+
+export async function setLiveSurveyReactions(sessionId: string, enabled: boolean) {
+  const { data, error } = await getClient().rpc('set_live_survey_reactions', {
+    p_session_id: sessionId, p_enabled: enabled,
+  });
+  if (error) throw error;
+  return data as unknown as LiveSurveyHostState;
+}
+
+export async function sendLiveSurveyReactions(
+  sessionId: string, step: number, voterKey: string, reactionKey: string, reactions: LiveReaction[],
+) {
+  const { data, error } = await getClient(true).rpc('send_live_survey_reactions', {
+    p_session_id: sessionId, p_step: step, p_voter_key: voterKey,
+    p_reaction_key: reactionKey, p_reactions: reactions,
+  });
+  if (error) throw error;
+  return data;
 }
 
 export async function advanceLiveSurvey(sessionId: string, step: number, finish: boolean, discardPending: boolean) {
