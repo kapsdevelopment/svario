@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import {
   type FormEvent,
+  type ReactNode,
   useEffect,
   useId,
   useRef,
@@ -11,6 +12,7 @@ type ConfirmDialogProps = {
   open: boolean;
   title: string;
   description: string;
+  children?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   variant?: 'default' | 'danger';
@@ -26,6 +28,7 @@ export function ConfirmDialog({
   open,
   title,
   description,
+  children,
   confirmLabel,
   cancelLabel = 'Avbryt',
   variant = 'default',
@@ -128,6 +131,7 @@ export function ConfirmDialog({
           <p id={descriptionId}>{description}</p>
         </div>
 
+        {children}
         {requiresConfirmationText ? (
           <label className="confirm-dialog__field">
             {confirmationLabel ?? `Skriv ${confirmationText} for å bekrefte`}

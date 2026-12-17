@@ -1,11 +1,12 @@
-import { BarChart3, Pencil, Radio, TreePine } from 'lucide-react';
+import { TreePine } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
 import { getUserFacingErrorMessage } from '../../../application/errors/userFacingError';
 import { useSurveyList } from '../../../application/surveys/useSurveyList';
 import { useWorkspaceScope } from '../../../application/workspaces/WorkspaceScopeProvider';
-import type { SurveySummary } from '../../../domain/surveys/survey';
+import { displayStateLabel, getSurveyDisplayState, isActiveSurvey } from '../../../domain/surveys/surveyStatus';
+import { getSurveyAction } from '../surveys/surveyAction';
 import { Panel } from '../../shared/components/Panel';
 import { SurveyCreateActions } from '../../shared/components/SurveyCreateActions';
 
@@ -33,8 +34,8 @@ export function DashboardPage() {
           to={routes.surveys}
         />
         <DashboardMetricCard
-          title="Publisert"
-          subtitle={`${activeSurveys.length} aktive`}
+          title="Aktive"
+          subtitle={`${activeSurveys.length} åpne nå`}
           to={routes.surveysFocus('active')}
         />
         <DashboardMetricCard
@@ -77,7 +78,7 @@ export function DashboardPage() {
           <div className="table-list">
             {surveys.map((survey) => {
               const displayState = getSurveyDisplayState(survey);
-              const isLive = displayState === 'active' && !survey.liveOnly;
+              const isLive = displayState === 'running';
               const { to, label, Icon } = getSurveyAction(survey);
 
               return (
@@ -90,7 +91,10 @@ export function DashboardPage() {
                 >
                   <span>{survey.title}</span>
                   <span className="table-list__row-meta">
-                    <span>{survey.liveOnly && displayState === 'active' ? 'Liveøkt' : displayStateLabel[displayState]}</span>
+                    <span className="status-pill status-pill--meta">
+                      {survey.liveOnly ? 'Liveøkt' : 'Spørreundersøkelse'}
+                    </span>
+                    <span className={`status-pill status-pill--${displayState}`}>{displayStateLabel[displayState]}</span>
                     {isLive ? (
                       <span
                         className="live-pine-indicator"
@@ -134,26 +138,6 @@ function DashboardMetricCard({ title, subtitle, to }: DashboardMetricCardProps) 
   );
 }
 
-type SurveyDisplayState = 'draft' | 'scheduled' | 'active' | 'finished' | 'closed';
-
-const displayStateLabel = {
-  draft: 'Utkast',
-  scheduled: 'Planlagt',
-  active: 'Aktiv',
-  finished: 'Ferdig',
-  closed: 'Lukket',
-} satisfies Record<SurveyDisplayState, string>;
-
-function getSurveyAction(survey: SurveySummary) {
-  if (survey.liveOnly) {
-    return { to: routes.editSurvey(survey.id), label: 'Rediger liveøkt', Icon: Radio };
-  }
-  if (survey.status === 'draft') {
-    return { to: routes.editSurvey(survey.id), label: 'Rediger skjema', Icon: Pencil };
-  }
-  return { to: routes.results(survey.id), label: 'Se resultater', Icon: BarChart3 };
-}
-
 function formatScopedSurveyCount(
   count: number,
   workspaceScope: ReturnType<typeof useWorkspaceScope>,
@@ -180,32 +164,4 @@ function getWorkspaceScopeDescription({
   return scope.type === 'personal'
     ? 'på din personlige konto'
     : `i ${workspaceLabel}`;
-}
-
-function isActiveSurvey(survey: SurveySummary) {
-  return getSurveyDisplayState(survey) === 'active';
-}
-
-function getSurveyDisplayState(survey: SurveySummary): SurveyDisplayState {
-  if (survey.status === 'draft') {
-    return 'draft';
-  }
-
-  if (survey.status === 'closed') {
-    return 'closed';
-  }
-
-  const now = Date.now();
-  const startsAt = survey.startsAt ? new Date(survey.startsAt).getTime() : null;
-  const endsAt = survey.endsAt ? new Date(survey.endsAt).getTime() : null;
-
-  if (endsAt !== null && endsAt <= now) {
-    return 'finished';
-  }
-
-  if (startsAt !== null && startsAt > now) {
-    return 'scheduled';
-  }
-
-  return 'active';
 }

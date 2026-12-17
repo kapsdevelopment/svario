@@ -27,6 +27,8 @@ import {
 } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 
+import { defaultLiveRetentionDays } from '../../../domain/live/liveSurvey';
+import { displayStateLabel, getSurveyDisplayState } from '../../../domain/surveys/surveyStatus';
 import { routes } from '../../../app/routes';
 import { useAuth } from '../../../application/auth/AuthProvider';
 import { getUserFacingErrorMessage as getErrorMessage } from '../../../application/errors/userFacingError';
@@ -47,6 +49,7 @@ import { useWorkspaces } from '../../../application/workspaces/useWorkspaces';
 import {
   questionScaleDefaults,
   scaleOptOutLabels,
+  wordCloudModeLabels,
   type SurveyEditorQuestion,
   type SurveyQuestionFields,
   type SurveyLegalBasis,
@@ -250,10 +253,17 @@ export function SurveyEditorPage() {
           <p className="eyebrow">Skjemabygger</p>
           <h1>{survey?.title ?? 'Rediger skjema'}</h1>
         </div>
-        <Link className="button button--secondary" to={routes.surveys}>
-          <ArrowLeft size={18} aria-hidden="true" />
-          Skjemaer
-        </Link>
+        <div className="inline-actions">
+          {survey && survey.status !== 'draft' ? (
+            <Link className="button button--secondary" to={routes.results(survey.id)}>
+              Se resultater
+            </Link>
+          ) : null}
+          <Link className="button button--secondary" to={routes.surveys}>
+            <ArrowLeft size={18} aria-hidden="true" />
+            Skjemaer
+          </Link>
+        </div>
       </header>
 
       {isLoading ? (
@@ -344,10 +354,10 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
   const publicationButton = publication.renderButton(survey);
   const isDraft = currentStatus === 'draft';
   const isPublished = currentStatus === 'published';
-  const structureLockMessage = getStructureLockMessage(
-    currentStatus,
-    survey.responseCount,
-  );
+  const isFinished = !survey.liveOnly && getSurveyDisplayState(survey) === 'finished';
+  const structureLockMessage = isFinished || (survey.liveOnly && currentStatus === 'closed')
+    ? 'Spørsmålene er låst fordi undersøkelsen er avsluttet.'
+    : getStructureLockMessage(currentStatus, survey.responseCount);
   const currentWorkspace = useMemo(
     () =>
       survey.workspaceId
@@ -1241,9 +1251,13 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
 
           <div className="basic-info-form__footer">
             <div className="status-row">
-              <span className={`status-pill status-pill--${currentStatus}`}>
-                {statusLabel[currentStatus]}
-              </span>
+              {survey.liveOnly && !isDraft ? (
+                <span className="status-pill status-pill--meta">Liveøkt</span>
+              ) : (
+                <span className={`status-pill status-pill--${getSurveyDisplayState(survey)}`}>
+                  {displayStateLabel[getSurveyDisplayState(survey)]}
+                </span>
+              )}
               <span>{survey.slug}</span>
             </div>
             <button
@@ -1529,7 +1543,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
         <>
           <Panel
             title="Publisering"
-            subtitle={isDraft ? 'Publiser når skjemaet er klart' : isPublished ? 'Delbar respondentlenke' : 'Stengt for nye svar'}
+            subtitle={isDraft ? 'Publiser når skjemaet er klart' : isFinished ? 'Avsluttet' : 'Delbar respondentlenke'}
             action={publicationButton}
           >
             <div className="publish-block">
@@ -1537,7 +1551,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                 <p>
                   {isDraft
                     ? 'Publisering gjør spørreundersøkelsen aktiv, og skjemaet låses automatisk når første svar kommer inn.'
-                    : isPublished
+                    : !isFinished
                       ? getPublishedIntroText(survey.responseCount)
                       : 'Skjemaet tar ikke lenger imot nye svar. Tidligere svar er tilgjengelige i resultatene.'}
                 </p>
@@ -1546,7 +1560,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                 ) : null}
               </div>
 
-              {isPublished ? (
+              {isPublished && !isFinished ? (
                 <div className="share-link-row">
                   <input
                     aria-label="Delbar respondentlenke"
@@ -1738,7 +1752,7 @@ function PrivacySettingsPanel({ survey }: { survey: SurveyEditor }) {
     initialSettings?.respondentNotice ?? '',
   );
   const [retentionDays, setRetentionDays] = useState(
-    String(initialSettings?.retentionDays ?? 90),
+    String(initialSettings?.retentionDays ?? (survey.liveOnly ? defaultLiveRetentionDays : 90)),
   );
   const [retentionChangeReason, setRetentionChangeReason] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -2106,8 +2120,9 @@ function PrivacySettingsPanel({ survey }: { survey: SurveyEditor }) {
                   ))}
                 </select>
                 <span className="field-help">
-                  Endringer oppdaterer også eksisterende svar som ikke allerede
-                  er slettet.
+                  {survey.liveOnly
+                    ? 'Fristen gjelder nye liveøkter. Tidligere økter beholder sin opprinnelige frist.'
+                    : 'Endringer oppdaterer også eksisterende skjemasvar. Tidligere liveøkter beholder sin frist.'}
                 </span>
               </label>
             </div>
@@ -2333,6 +2348,9 @@ function QuestionCard({
           {question.type === 'likert_scale' ? (
             <span>{formatQuestionScale(question)}</span>
           ) : null}
+          {question.type === 'free_text' ? (
+            <span>Ordsky · {wordCloudModeLabels[question.wordCloudMode]}</span>
+          ) : null}
           {question.scaleOptOut ? <span>{scaleOptOutLabels[question.scaleOptOut]}</span> : null}
           {question.allowMultiple ? <span>Flere valg</span> : null}
         </div>
@@ -2456,10 +2474,6 @@ function getStructureLockMessage(
 
   if (responseCount > 0) {
     return 'Skjemastrukturen er låst fordi skjemaet har innsendte svar.';
-  }
-
-  if (status === 'closed') {
-    return 'Lukkede skjemaer kan ikke endres her.';
   }
 
   return null;
@@ -3099,6 +3113,8 @@ function isSurveyEditorLocalDraftQuestion(
     typeof value.scaleMin === 'number' &&
     typeof value.scaleMax === 'number' &&
     isQuestionScaleVariant(value.scaleVariant) &&
+    (value.wordCloudMode == null ||
+      (typeof value.wordCloudMode === 'string' && Object.hasOwn(wordCloudModeLabels, value.wordCloudMode))) &&
     (value.scaleOptOut == null ||
       (typeof value.scaleOptOut === 'string' && Object.hasOwn(scaleOptOutLabels, value.scaleOptOut)))
   );
@@ -3132,18 +3148,13 @@ function isQuestionScaleVariant(
   return value === 'buttons' || value === 'stars' || value === 'nps';
 }
 
-const statusLabel = {
-  draft: 'Utkast',
-  published: 'Publisert',
-  closed: 'Lukket',
-} satisfies Record<SurveySummary['status'], string>;
-
 const responseModeLabel = {
   anonymous: 'Anonyme svar',
   identified: 'Identifiserte svar',
 } satisfies Record<SurveySummary['responseMode'], string>;
 
 function formatSurveyWindow(survey: SurveySummary) {
+  if (getSurveyDisplayState(survey) === 'finished') return 'Avsluttet';
   if (survey.startsAt && survey.endsAt) {
     return `${formatDate(survey.startsAt)}-${formatDate(survey.endsAt)}`;
   }

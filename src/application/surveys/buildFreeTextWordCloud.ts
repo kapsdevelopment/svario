@@ -1,4 +1,4 @@
-import type { SurveyFreeTextResult } from '../../domain/surveys/survey';
+import type { SurveyFreeTextResult, WordCloudMode } from '../../domain/surveys/survey';
 
 export type FreeTextWordCloudItem = {
   word: string;
@@ -139,9 +139,10 @@ const stopWords = new Set([
 
 export function buildFreeTextWordCloud(
   results: SurveyFreeTextResult[],
+  mode: WordCloudMode = 'answers',
   maxWords = defaultMaxWords,
 ): FreeTextWordCloudItem[] {
-  return buildWordCloud(results, (text) => tokenize(text).filter(isRelevantWord), maxWords);
+  return buildWordCloud(results, mode, (text) => tokenize(text).filter(isRelevantWord), maxWords);
 }
 
 // A repeated word from one phone should only contribute once to its size.
@@ -152,42 +153,69 @@ export function liveAnswerWords(text: string) {
   ));
 }
 
-export function buildLiveWordCloud(results: { text: string }[]) {
-  return buildWordCloud(results, liveAnswerWords, defaultMaxWords);
+export function buildLiveWordCloud(results: { text: string }[], mode: WordCloudMode = 'answers') {
+  return buildWordCloud(results, mode, liveAnswerWords, defaultMaxWords);
 }
 
 function buildWordCloud(
   results: { text: string }[],
+  mode: WordCloudMode,
   getWords: (text: string) => Iterable<string>,
   maxWords: number,
 ): FreeTextWordCloudItem[] {
-  const wordCounts = new Map<string, number>();
+  const entries = new Map<string, { word: string; count: number }>();
 
-  for (const result of results) {
-    for (const word of getWords(result.text)) {
-      wordCounts.set(word, (wordCounts.get(word) ?? 0) + 1);
+  for (const { text } of results) {
+    const labels = mode === 'answers'
+      ? [text.normalize('NFKC').trim().replace(/\s+/gu, ' ')]
+      : getWords(text);
+    for (const word of labels) {
+      if (!word) continue;
+      // Count equivalent answers together but keep the first spelling for display.
+      const key = mode === 'answers' ? word.toLocaleLowerCase('nb-NO') : word;
+      const entry = entries.get(key);
+      if (entry) entry.count += 1;
+      else entries.set(key, { word, count: 1 });
     }
   }
 
-  const sortedWords = [...wordCounts.entries()]
-    .sort(([leftWord, leftCount], [rightWord, rightCount]) => {
-      if (rightCount !== leftCount) {
-        return rightCount - leftCount;
-      }
-
-      return leftWord.localeCompare(rightWord, 'nb-NO');
-    })
+  const sortedWords = [...entries.values()]
+    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word, 'nb-NO'))
     .slice(0, maxWords);
 
-  const counts = sortedWords.map(([, count]) => count);
+  const counts = sortedWords.map(({ count }) => count);
   const minCount = Math.min(...counts);
   const maxCount = Math.max(...counts);
 
-  return sortedWords.map(([word, count], index) => ({
+  return sortedWords.map(({ word, count }, index) => ({
     word,
     count,
     weight: getWordWeight(count, minCount, maxCount),
     tone: getWordTone(word, index),
+  }));
+}
+
+export function cloudCountLabel(count: number, mode: WordCloudMode) {
+  if (mode === 'words') return `${count} ord`;
+  return count === 1 ? '1 unikt svar' : `${count} unike svar`;
+}
+
+// Wrap after grouping so visually similar long answers still count separately.
+// All 140 characters of a live answer fit. Longer survey comments stay in the list.
+export function wordCloudLines(label: string, fontSize: number) {
+  const remaining = Array.from(label);
+  const lines: string[] = [];
+  while (remaining.length > 48 && lines.length < 3) {
+    const boundary = remaining.lastIndexOf(' ', 48);
+    const end = boundary >= 32 ? boundary : 48;
+    lines.push(remaining.splice(0, end).join('').trimEnd());
+    if (remaining[0] === ' ') remaining.shift();
+  }
+  lines.push(remaining.length > 48 ? remaining.slice(0, 47).join('') + '…' : remaining.join(''));
+  return lines.map((text, index) => ({
+    text,
+    width: Array.from(text).length * fontSize * 0.56,
+    y: (index - (lines.length - 1) / 2) * fontSize * 1.15,
   }));
 }
 

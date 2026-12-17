@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { routes } from '../../../app/routes';
 import { getUserFacingErrorMessage } from '../../../application/errors/userFacingError';
 import { useLiveSurveySessions, useStartLiveSurvey } from '../../../application/live/useLiveSurvey';
-import { getLiveSurveyEligibilityIssue } from '../../../domain/live/liveSurvey';
+import { getLiveRetentionLabel, getLiveSurveyEligibilityIssue } from '../../../domain/live/liveSurvey';
 import type { SurveyEditor } from '../../../domain/surveys/survey';
 import { Panel } from '../../shared/components/Panel';
 
@@ -34,6 +34,7 @@ export function LiveSurveyPanel({
   const ready = sessions.isFetchedAfterMount && sessions.isSuccess;
   const active = ready ? sessions.data.find(({ status }) => status !== 'closed') : undefined;
   const history = sessions.data?.filter(({ status }) => status === 'closed') ?? [];
+  const repeat = history.length > 0 || survey.status === 'closed';
   const eligibilityIssue = getLiveSurveyEligibilityIssue(survey) ?? issue;
 
   return (
@@ -58,7 +59,7 @@ export function LiveSurveyPanel({
               type="button"
             >
               <Play size={18} aria-hidden="true" />
-              {start.isPending ? 'Klargjør…' : !ready && !sessions.isError ? 'Henter liveøkter…' : 'Start liveøkt'}
+              {start.isPending ? 'Klargjør…' : !ready && !sessions.isError ? 'Henter liveøkter…' : repeat ? 'Start ny økt' : 'Start liveøkt'}
             </button>
           )}
         </div>
@@ -67,7 +68,10 @@ export function LiveSurveyPanel({
       <p>
         {active
           ? 'Det pågår en liveøkt for dette skjemaet.'
-          : eligibilityIssue ?? 'Deltakerne blir med via QR-kode. Svarene lagres i en egen oppsummering for økten.'}
+          : eligibilityIssue ?? (repeat
+            ? 'En ny økt får egen QR-kode. Resultatene fra tidligere økter beholdes.'
+            : 'Deltakerne blir med via QR-kode. Hver økt får en egen oppsummering.')}
+        {!active && !eligibilityIssue ? ` Svar fra nye økter lagres i ${getLiveRetentionLabel(survey.privacySettings)}.` : ''}
       </p>
       {active?.moderateText != null ? (
         <div className="live-text-settings">
@@ -109,7 +113,7 @@ export function LiveSurveyPanel({
           <ul>
             {history.map((session) => (
               <li key={session.id}>
-                <Link to={routes.liveSurveyHost(session.id)}>
+                <Link to={routes.roundResults(survey.id, session.id)}>
                   {sessionDateFormat.format(new Date(session.createdAt))}
                   <ChevronRight size={16} aria-hidden="true" />
                 </Link>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
+import { getSurveyDisplayState } from '../../domain/surveys/surveyStatus';
 import { getSurveyResults } from '../../data/surveys/surveyRepository';
 
 export const surveyResultsQueryKey = (surveyId: string) =>
@@ -36,7 +37,8 @@ export function useSurveyResults(
     },
     enabled: Boolean(surveyId),
     refetchInterval: (query) =>
-      shouldPoll && query.state.data?.status === 'published' ? livePollIntervalMs : false,
+      shouldPoll && query.state.data && getSurveyDisplayState(query.state.data) === 'active'
+        ? livePollIntervalMs : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: options.live ? shouldPoll : true,
   });

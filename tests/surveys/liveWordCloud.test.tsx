@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { buildLiveWordCloud, liveAnswerWords } from '../../src/application/surveys/buildFreeTextWordCloud';
+import { buildFreeTextWordCloud, buildLiveWordCloud, liveAnswerWords, wordCloudLines } from '../../src/application/surveys/buildFreeTextWordCloud';
 import { getLiveSurveyResults } from '../../src/domain/live/liveSurvey';
 import { LiveSurveyParticipantPage } from '../../src/presentation/public/live/LiveSurveyParticipantPage';
 
@@ -21,12 +21,36 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it.each([buildFreeTextWordCloud, buildLiveWordCloud])('groups whole responses by default and can split the same responses', (build) => {
+  const answers = ['mamma', 'pappa', 'mamma og pappa'].map((text, i) => ({
+    text, answerId: String(i), responseId: String(i), submittedAt: '', respondentLabel: null,
+  }));
+  expect(build(answers).map(({ word, count }) => [word, count])).toEqual([
+    ['mamma', 1], ['mamma og pappa', 1], ['pappa', 1],
+  ]);
+  expect(build(answers, 'words').map(({ word, count }) => [word, count])).toEqual([
+    ['mamma', 2], ['pappa', 2],
+  ]);
+  const equivalent = { ...answers[2], text: '  MAMMA   og\n pappa  ' };
+  expect(build([...answers, equivalent])[0]).toMatchObject({ word: 'mamma og pappa', count: 2 });
+  expect(equivalent.text).toBe('  MAMMA   og\n pappa  ');
+});
+
+it('keeps short phrases and wraps long answers only after counting', () => {
+  const text = 'Æ'.repeat(140);
+  expect(wordCloudLines(text, 14).map((line) => line.text).join('')).toBe(text);
+  expect(buildLiveWordCloud([{ text: 'Ja' }, { text: 'ja' }, { text: 'Og' }, { text: '  ' }])
+    .map(({ word, count }) => [word, count])).toEqual([['Ja', 2], ['Og', 1]]);
+  const prefix = 'langt svar '.repeat(30);
+  expect(buildLiveWordCloud([{ text: prefix + 'a' }, { text: prefix + 'b' }])).toHaveLength(2);
+});
+
 it('counts each word once per answer and handles Norwegian text, punctuation and short terms', () => {
   const items = buildLiveWordCloud([
     { text: 'Åpenhet, ÅPENHET og tillit!' },
     { text: 'Tillit til KI' },
     { text: 'Ja' },
-  ]);
+  ], 'words');
   expect(items.map(({ word, count }) => [word, count])).toEqual([
     ['tillit', 2], ['ja', 1], ['ki', 1], ['åpenhet', 1],
   ]);

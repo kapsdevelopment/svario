@@ -303,6 +303,7 @@ export type Database = {
           updated_at: string
           visualization_color_mode: Database["public"]["Enums"]["question_visualization_color_mode"]
           visualization_type: Database["public"]["Enums"]["question_visualization_type"]
+          word_cloud_mode: Database["public"]["Enums"]["word_cloud_mode"]
         }
         Insert: {
           allow_multiple?: boolean
@@ -322,6 +323,7 @@ export type Database = {
           updated_at?: string
           visualization_color_mode?: Database["public"]["Enums"]["question_visualization_color_mode"]
           visualization_type?: Database["public"]["Enums"]["question_visualization_type"]
+          word_cloud_mode?: Database["public"]["Enums"]["word_cloud_mode"]
         }
         Update: {
           allow_multiple?: boolean
@@ -341,6 +343,7 @@ export type Database = {
           updated_at?: string
           visualization_color_mode?: Database["public"]["Enums"]["question_visualization_color_mode"]
           visualization_type?: Database["public"]["Enums"]["question_visualization_type"]
+          word_cloud_mode?: Database["public"]["Enums"]["word_cloud_mode"]
         }
         Relationships: [
           {
@@ -1076,6 +1079,7 @@ export type Database = {
           p_scale_min: number | null
           p_scale_max: number | null
           p_scale_variant: Database["public"]["Enums"]["question_scale_variant"] | null
+          p_word_cloud_mode?: Database["public"]["Enums"]["word_cloud_mode"]
           p_scale_opt_out?: Database["public"]["Enums"]["scale_opt_out"] | null
           p_options: Json
         }
@@ -1141,6 +1145,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      set_live_survey_word_cloud_mode: {
+        Args: {
+          p_mode: Database["public"]["Enums"]["word_cloud_mode"]
+          p_session_id: string
+          p_step: number
+        }
+        Returns: Json
+      }
       set_live_survey_reactions: {
         Args: { p_session_id: string; p_enabled: boolean }
         Returns: Json
@@ -1169,6 +1181,10 @@ export type Database = {
           p_session_id: string
           p_voter_key: string
         }
+        Returns: Json
+      }
+      latest_live_survey_sessions: {
+        Args: { p_survey_ids: string[] }
         Returns: Json
       }
       list_live_survey_sessions: {
@@ -1213,6 +1229,7 @@ export type Database = {
         | "likert_1_5"
         | "likert_scale"
       question_scale_variant: "buttons" | "stars" | "nps"
+      word_cloud_mode: "answers" | "words"
       scale_opt_out: "dont_know" | "not_applicable" | "no_opinion"
       question_visualization_color_mode: "muted" | "colorful"
       question_visualization_type: "bar" | "pie" | "word_cloud" | "list"
@@ -1373,6 +1390,7 @@ export const Constants = {
         "likert_scale",
       ],
       question_scale_variant: ["buttons", "stars", "nps"],
+      word_cloud_mode: ["answers", "words"],
       scale_opt_out: ["dont_know", "not_applicable", "no_opinion"],
       question_visualization_color_mode: ["muted", "colorful"],
       question_visualization_type: ["bar", "pie", "word_cloud", "list"],

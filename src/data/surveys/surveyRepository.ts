@@ -53,6 +53,7 @@ type SurveyRow = Pick<
   | 'starts_at'
   | 'ends_at'
   | 'published_at'
+  | 'closed_at'
   | 'created_at'
   | 'updated_at'
 >;
@@ -73,6 +74,7 @@ type QuestionRow = Pick<
   | 'scale_opt_out'
   | 'sort_order'
   | 'visualization_type'
+  | 'word_cloud_mode'
   | 'visualization_color_mode'
 >;
 
@@ -134,12 +136,12 @@ type AnswerOptionRow = Pick<
 >;
 
 const surveySummarySelect =
-  'id, owner_account_id, workspace_id, visibility, repeated_from_survey_id, title, description, slug, status, response_mode, live_only, starts_at, ends_at, published_at, created_at, updated_at';
+  'id, owner_account_id, workspace_id, visibility, repeated_from_survey_id, title, description, slug, status, response_mode, live_only, starts_at, ends_at, published_at, closed_at, created_at, updated_at';
 const surveyPrivacySettingsSelect =
   'survey_id, enabled, personal_data_expected, controller_name, controller_contact, purpose, legal_basis, legal_basis_note, consent_text, retention_days, retention_action, respondent_notice, created_at, updated_at';
 const sectionSelect = 'id, survey_id, title, description, sort_order';
 const questionSelect =
-  'id, survey_id, section_id, type, prompt, description, is_required, allow_multiple, scale_min, scale_max, scale_variant, scale_opt_out, sort_order, visualization_type, visualization_color_mode';
+  'id, survey_id, section_id, type, prompt, description, is_required, allow_multiple, scale_min, scale_max, scale_variant, scale_opt_out, sort_order, word_cloud_mode, visualization_type, visualization_color_mode';
 const questionOptionSelect = 'id, question_id, label, value, sort_order';
 const surveyResponseSelect =
   'id, survey_id, response_mode, respondent_name, respondent_email, submitted_at';
@@ -637,6 +639,7 @@ export async function updateSurveyQuestion(input: UpdateSurveyQuestionInput): Pr
     p_scale_max: fields.scale_max,
     p_scale_variant: fields.scale_variant,
     p_scale_opt_out: fields.scale_opt_out,
+    ...(input.type === 'free_text' && input.wordCloudMode ? { p_word_cloud_mode: input.wordCloudMode } : {}),
     p_options: fields.optionLabels.map((label) => ({ label, value: createOptionValue(label) })),
   });
 
@@ -661,6 +664,7 @@ export async function addSurveyQuestion(
     section_id: input.sectionId,
     ...fields,
     sort_order: sortOrder,
+    ...(input.type === 'free_text' ? { word_cloud_mode: input.wordCloudMode ?? 'answers' } : {}),
     visualization_type: getDefaultQuestionVisualizationType(input.type),
     visualization_color_mode: 'muted',
   };
@@ -731,6 +735,7 @@ export async function updateQuestionVisualization(
 ): Promise<void> {
   const client = requireSurveyClient();
   const payload: TablesUpdate<'questions'> = {
+    ...(input.wordCloudMode ? { word_cloud_mode: input.wordCloudMode } : {}),
     visualization_type: input.visualizationType,
     visualization_color_mode: input.visualizationColorMode,
   };
@@ -780,6 +785,7 @@ function mapSurveySummary(row: SurveyRow): SurveySummary {
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     publishedAt: row.published_at,
+    closedAt: row.closed_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -878,6 +884,7 @@ function mapQuestion(
         : null,
     sortOrder: row.sort_order,
     scaleOptOut: row.scale_opt_out,
+    wordCloudMode: row.word_cloud_mode,
     visualizationType: mapQuestionVisualizationType(
       row.visualization_type,
       type,

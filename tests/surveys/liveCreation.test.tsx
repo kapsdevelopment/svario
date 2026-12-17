@@ -26,6 +26,7 @@ vi.mock('../../src/data/surveys/surveyRepository', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/data/surveys/surveyRepository')>(),
   listMySurveys,
   listSurveyPublicationActions: async () => ({}),
+  listSurveyRetentionWarnings: async () => [],
   getSurveyEditor: async () => ({
     id: 'survey', title: 'Fagdag', slug: 'fagdag', ownerAccountId: 'owner', status: 'draft',
     visibility: 'private', responseMode: 'anonymous', liveOnly: true, responseCount: 0,
@@ -111,7 +112,37 @@ it('keeps the dashboard header independent of surveys and shows the right action
   const href = (name: RegExp) => rows.getByRole('link', { name }).getAttribute('href');
   expect(href(/Fagdag.*Rediger skjema/)).toBe(routes.editSurvey('draft'));
   expect(href(/Kursevaluering.*Se resultater/)).toBe(routes.results('active'));
-  expect(href(/Fra salen.*Rediger liveøkt/)).toBe(routes.editSurvey('live'));
+  expect(href(/Fra salen.*Se resultater/)).toBe(routes.results('live'));
+});
+
+it.each([routes.dashboard, routes.surveys])('routes by actual room and response period on %s', async (path) => {
+  const base = { updatedAt: '2026-01-01', responseMode: 'anonymous', status: 'published', liveOnly: true };
+  listMySurveys.mockResolvedValueOnce([
+    { ...base, id: 'stage', title: 'Scenen' },
+    { ...base, id: 'lobby', title: 'Ventesalen' },
+    { ...base, id: 'empty', title: 'Prøve' },
+    { ...base, id: 'closed', title: 'Skimmer', status: 'closed' },
+    { ...base, id: 'past', title: 'Kurset', liveOnly: false, endsAt: '2020-12-01' },
+    { ...base, id: 'future', title: 'Planen', liveOnly: false, startsAt: '2099-12-01' },
+  ]);
+  const sessions = ['stage', 'lobby', 'empty', 'closed'].map((surveyId) => ({
+    id: 'room-' + surveyId, surveyId, createdAt: '2026-01-01', hasAnswers: surveyId !== 'empty',
+    status: surveyId === 'stage' ? 'question' : surveyId === 'lobby' ? 'lobby' : 'closed',
+  }));
+  rpc.mockImplementation(async (name) => ({
+    data: name === 'latest_live_survey_sessions' ? sessions : [], error: null,
+  }));
+  open(path);
+  const main = within(screen.getByRole('main'));
+  await main.findByText('Skimmer');
+  const href = (name: RegExp) => main.getByRole('link', { name }).getAttribute('href');
+  expect(href(/Scenen.*Fortsett liveøkt|Fortsett liveøkt.*Scenen/)).toBe(routes.liveSurveyHost('room-stage'));
+  expect(href(/Ventesalen.*Åpne liveøkt|Åpne liveøkt.*Ventesalen/)).toBe(routes.liveSurveyHost('room-lobby'));
+  expect(href(/Skimmer.*Se resultater|Se resultater.*Skimmer/)).toBe(routes.results('closed'));
+  expect(href(/Kurset.*Se resultater|Se resultater.*Kurset/)).toBe(routes.results('past'));
+  expect(href(/Planen.*Rediger skjema|Rediger skjema.*Planen/)).toBe(routes.editSurvey('future'));
+  expect(main.getAllByText('Avsluttet')).toHaveLength(3);
+  if (path === routes.dashboard) expect(main.getByText('2 åpne nå')).toBeTruthy();
 });
 
 it('keeps the shortcut anonymous and unscheduled through saving and adding questions', async () => {

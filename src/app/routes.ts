@@ -27,6 +27,8 @@ export const routes = {
   workspaceBranding: (workspaceId: string) => `/workspaces/${workspaceId}/profilering`,
   resultsHome: '/results',
   results: (surveyId: string) => `/surveys/${surveyId}/results`,
+  roundResults: (surveyId: string, sessionId: string) =>
+    `/surveys/${surveyId}/results?session=${sessionId}`,
   resultsPresentation: (surveyId: string) =>
     `/surveys/${surveyId}/results/present`,
   joinWorkspace: (token: string) => `/join/${token}`,

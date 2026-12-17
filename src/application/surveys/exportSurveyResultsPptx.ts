@@ -1,3 +1,4 @@
+import { getSurveyStatusLabel } from '../../domain/surveys/surveyStatus';
 import pptxgen from 'pptxgenjs';
 import { scaleValueLabel } from '../../domain/surveys/survey';
 
@@ -14,7 +15,6 @@ import {
   formatPercentage,
   formatQuestionResultMeta,
   getResponseModeLabel,
-  statusLabel,
 } from './exportSurveyResultsShared';
 import type {
   QuestionVisualizationColorMode,
@@ -175,7 +175,7 @@ class PptxReportWriter {
 
     currentSlide.addText(
       `${getResponseModeLabel(this.results.responseMode)} - ${
-        statusLabel[this.results.status]
+        getSurveyStatusLabel(this.results)
       }`,
       {
         color: exportColors.muted,
@@ -264,7 +264,7 @@ class PptxReportWriter {
     }
 
     if (result.question.type === 'free_text') {
-      this.addFreeTextVisual(currentSlide, result.freeTextResults, contentStartY);
+      this.addFreeTextVisual(currentSlide, result, contentStartY);
     }
 
     if (result.skippedCount > 0) {
@@ -438,7 +438,7 @@ class PptxReportWriter {
 
   private addFreeTextVisual(
     currentSlide: Slide,
-    results: SurveyFreeTextResult[],
+    { freeTextResults: results, question }: SurveyQuestionResult,
     startY = 1.95,
   ) {
     if (results.length === 0) {
@@ -446,8 +446,8 @@ class PptxReportWriter {
       return;
     }
 
-    const wordCloud = buildFreeTextWordCloud(results).slice(0, 22);
-    currentSlide.addText('Toppord', {
+    const wordCloud = buildFreeTextWordCloud(results, question.wordCloudMode).slice(0, 22);
+    currentSlide.addText('Ordsky', {
       bold: true,
       color: exportColors.pine,
       fontSize: 15,
@@ -480,7 +480,7 @@ class PptxReportWriter {
     }
 
     currentSlide.addImage({
-      altText: `Ordsky med ${items.length} ord fra fritekstsvar`,
+      altText: 'Ordsky fra fritekstsvar',
       data: createFreeTextWordCloudSvgDataUri(items),
       h: 3.95,
       w: 6.95,
@@ -555,7 +555,7 @@ class PptxReportWriter {
   private addMetadataList(currentSlide: Slide) {
     const rows = [
       ['Skjema', this.results.slug],
-      ['Status', statusLabel[this.results.status]],
+      ['Status', getSurveyStatusLabel(this.results)],
       ['Svarmodus', getResponseModeLabel(this.results.responseMode)],
       ['Generert', formatDateTime(this.generatedAt.toISOString())],
     ];

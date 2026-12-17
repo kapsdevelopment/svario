@@ -1,9 +1,12 @@
+import { getSurveyStatusLabel } from '../../domain/surveys/surveyStatus';
 import { jsPDF } from 'jspdf';
 import { scaleValueLabel } from '../../domain/surveys/survey';
 import { exportColors, formatLikertSummary } from './exportSurveyResultsShared';
 
 import {
   buildFreeTextWordCloud,
+  cloudCountLabel,
+  wordCloudLines,
   type FreeTextWordCloudItem,
 } from './buildFreeTextWordCloud';
 import type {
@@ -14,6 +17,7 @@ import type {
   SurveyLikertResult,
   SurveyQuestionResult,
   SurveyResults,
+  WordCloudMode,
 } from '../../domain/surveys/survey';
 
 type PdfColumn = {
@@ -33,6 +37,7 @@ type PreparedPdfTableRow = {
 };
 
 type PdfWordCloudItem = FreeTextWordCloudItem & {
+  lines: ReturnType<typeof wordCloudLines>;
   fontSize: number;
   height: number;
   rotation: number;
@@ -188,7 +193,7 @@ class PdfReportWriter {
       results.responseMode === 'anonymous'
         ? 'Anonyme besvarelser'
         : 'Identifiserte besvarelser';
-    this.addWrappedText(`${modeLabel} - ${statusLabel[results.status]}`, {
+    this.addWrappedText(`${modeLabel} - ${getSurveyStatusLabel(results)}`, {
       color: colors.muted,
       fontSize: 10,
       gapAfter: 28,
@@ -236,7 +241,7 @@ class PdfReportWriter {
       ],
       [
         ['Skjema', results.slug],
-        ['Status', statusLabel[results.status]],
+        ['Status', getSurveyStatusLabel(results)],
         [
           'Svarmodus',
           results.responseMode === 'anonymous'
@@ -391,11 +396,7 @@ class PdfReportWriter {
     }
 
     if (result.question.type === 'free_text') {
-      this.addFreeTextResults(
-        result.freeTextResults,
-        result.question.visualizationType,
-        result.question.visualizationColorMode,
-      );
+      this.addFreeTextResults(result);
     }
 
     if (result.skippedCount > 0) {
@@ -438,20 +439,16 @@ class PdfReportWriter {
     );
   }
 
-  private addFreeTextResults(
-    results: SurveyFreeTextResult[],
-    visualizationType: QuestionVisualizationType,
-    colorMode: QuestionVisualizationColorMode,
-  ) {
+  private addFreeTextResults({ freeTextResults: results, question }: SurveyQuestionResult) {
     if (results.length === 0) {
       this.addMutedLine('Ingen fritekstsvar ennå.');
       return;
     }
 
-    const wordCloud = buildFreeTextWordCloud(results);
+    const wordCloud = buildFreeTextWordCloud(results, question.wordCloudMode);
 
-    if (visualizationType === 'word_cloud' && wordCloud.length > 0) {
-      this.addWordCloud(wordCloud, colorMode);
+    if (question.visualizationType === 'word_cloud' && wordCloud.length > 0) {
+      this.addWordCloud(wordCloud, question.visualizationColorMode, question.wordCloudMode);
     }
 
     results.forEach((result, index) => {
@@ -656,6 +653,7 @@ class PdfReportWriter {
   private addWordCloud(
     items: FreeTextWordCloudItem[],
     colorMode: QuestionVisualizationColorMode,
+    mode: WordCloudMode,
   ) {
     const placedItems = this.buildWordCloudLayout(items);
 
@@ -669,7 +667,7 @@ class PdfReportWriter {
     this.setTextStyle(9, 'bold', colors.pine);
     this.doc.text('Ordsky', margins.page, this.y + 10);
     this.setTextStyle(8, 'bold', colors.muted);
-    this.doc.text(`${placedItems.length} ord`, margins.page + this.contentWidth, this.y + 10, {
+    this.doc.text(cloudCountLabel(placedItems.length, mode), margins.page + this.contentWidth, this.y + 10, {
       align: 'right',
     });
     this.y += headerHeight;
@@ -691,11 +689,13 @@ class PdfReportWriter {
         'bold',
         getWordCloudColor(item, colorMode),
       );
-      this.doc.text(item.word, margins.page + item.x, this.y + item.y, {
-        align: 'center',
-        angle: item.rotation,
-        baseline: 'middle',
-      });
+      for (const line of item.lines) {
+        this.doc.text(line.text, margins.page + item.x, this.y + item.y + line.y, {
+          align: 'center',
+          angle: item.rotation,
+          baseline: 'middle',
+        });
+      }
     });
 
     this.y += wordCloudHeight + 18;
@@ -883,7 +883,7 @@ class PdfReportWriter {
 
     return this.measureFreeTextResultsHeight(
       result.freeTextResults,
-      result.question.visualizationType,
+      result.question,
     );
   }
 
@@ -906,7 +906,7 @@ class PdfReportWriter {
 
     return this.measureFreeTextResultsStartHeight(
       result.freeTextResults,
-      result.question.visualizationType,
+      result.question,
     );
   }
 
@@ -984,13 +984,13 @@ class PdfReportWriter {
 
   private measureFreeTextResultsHeight(
     results: SurveyFreeTextResult[],
-    visualizationType: QuestionVisualizationType,
+    question: SurveyQuestionResult['question'],
   ) {
     if (results.length === 0) {
       return this.measureMutedLineHeight('Ingen fritekstsvar ennå.');
     }
 
-    const wordCloudHeight = this.measureWordCloudHeight(results, visualizationType);
+    const wordCloudHeight = this.measureWordCloudHeight(results, question);
 
     return results.reduce(
       (height, result) => height + this.measureFreeTextResultHeight(result),
@@ -1000,13 +1000,13 @@ class PdfReportWriter {
 
   private measureFreeTextResultsStartHeight(
     results: SurveyFreeTextResult[],
-    visualizationType: QuestionVisualizationType,
+    question: SurveyQuestionResult['question'],
   ) {
     if (results.length === 0) {
       return this.measureMutedLineHeight('Ingen fritekstsvar ennå.');
     }
 
-    const wordCloudHeight = this.measureWordCloudHeight(results, visualizationType);
+    const wordCloudHeight = this.measureWordCloudHeight(results, question);
     return wordCloudHeight > 0
       ? wordCloudHeight
       : this.measureFreeTextResultHeight(results[0]);
@@ -1034,10 +1034,10 @@ class PdfReportWriter {
 
   private measureWordCloudHeight(
     results: SurveyFreeTextResult[],
-    visualizationType: QuestionVisualizationType,
+    question: SurveyQuestionResult['question'],
   ) {
-    return visualizationType === 'word_cloud' &&
-      buildFreeTextWordCloud(results).length > 0
+    return question.visualizationType === 'word_cloud' &&
+      buildFreeTextWordCloud(results, question.wordCloudMode).length > 0
       ? 19 + wordCloudHeight + 18
       : 0;
   }
@@ -1297,7 +1297,8 @@ class PdfReportWriter {
     items.forEach((item, index) => {
       const fontSize = this.getWordCloudFontSize(item);
       const rotation = this.getWordCloudRotation(item, index);
-      const bounds = this.estimateWordCloudBounds(item.word, fontSize, rotation);
+      const lines = wordCloudLines(item.word, fontSize);
+      const bounds = this.estimateWordCloudBounds(lines, fontSize, rotation);
       const position = this.findWordCloudPosition(
         bounds,
         placedItems,
@@ -1313,6 +1314,7 @@ class PdfReportWriter {
         ...item,
         ...bounds,
         ...position,
+        lines,
         fontSize,
         rotation,
       });
@@ -1339,7 +1341,7 @@ class PdfReportWriter {
   }
 
   private getWordCloudRotation(item: FreeTextWordCloudItem, index: number) {
-    if (index < 5) {
+    if (index < 5 || item.word.length > 15) {
       return 0;
     }
 
@@ -1348,12 +1350,13 @@ class PdfReportWriter {
   }
 
   private estimateWordCloudBounds(
-    word: string,
+    lines: ReturnType<typeof wordCloudLines>,
     fontSize: number,
     rotation: number,
   ) {
-    const textWidth = Math.max(fontSize * 1.8, word.length * fontSize * 0.56);
-    const textHeight = fontSize * 0.84;
+    this.setTextStyle(fontSize, 'bold', colors.pine);
+    const textWidth = Math.max(fontSize * 1.8, ...lines.map((line) => this.doc.getTextWidth(line.text)));
+    const textHeight = fontSize * (0.84 + (lines.length - 1) * 1.15);
     const radians = (Math.abs(rotation) * Math.PI) / 180;
     const width =
       Math.cos(radians) * textWidth + Math.sin(radians) * textHeight + 4;
@@ -1521,12 +1524,6 @@ function getWordCloudColor(
     (hashWord(item.word) + item.tone) % colorfulPalette.length
   ];
 }
-
-const statusLabel = {
-  closed: 'Lukket',
-  draft: 'Utkast',
-  published: 'Publisert',
-} satisfies Record<SurveyResults['status'], string>;
 
 function formatSurveyWindow(
   results: Pick<SurveyResults, 'endsAt' | 'startsAt'>,

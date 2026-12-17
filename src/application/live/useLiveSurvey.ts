@@ -10,13 +10,16 @@ import {
   moderateLiveSurveyText,
   sendLiveSurveyReactions,
   setLiveSurveyReactions,
+  setLiveSurveyWordCloudMode,
   startLiveSurvey,
   submitLiveSurveyVote,
 } from '../../data/live/liveSurveyRepository';
 import { maxReactionBatch, type LiveReaction } from '../../domain/live/liveReactions';
-import type { LiveSurveyAnswer } from '../../domain/live/liveSurvey';
+import type { LiveSurveyAnswer, LiveSurveyHostState } from '../../domain/live/liveSurvey';
+import type { WordCloudMode } from '../../domain/surveys/survey';
 import { useAuth } from '../auth/AuthProvider';
 import { surveyEditorQueryKey } from '../surveys/useSurveyEditor';
+import { surveyResultsQueryKey } from '../surveys/useSurveyResults';
 import { surveyListQueryKey } from '../surveys/useSurveyList';
 
 const pollInterval = 2000;
@@ -27,10 +30,11 @@ const sessionsKey = (surveyId: string, accountId: string | undefined) =>
 const participantKey = (sessionId: string, voterKey: string) =>
   ['live', 'participant', sessionId, voterKey] as const;
 
-export function useLiveSurveySessions(surveyId: string, watchForRoom: boolean) {
+export function useLiveSurveySessions(surveyId: string, watchForRoom: boolean, enabled = true) {
   const { account } = useAuth();
   return useQuery({
     queryKey: sessionsKey(surveyId, account?.id),
+    enabled,
     queryFn: () => listLiveSurveySessions(surveyId),
     // The host may start a new room while the moderator has the editor open.
     refetchInterval: watchForRoom ? 5000 : false,
@@ -48,6 +52,7 @@ export function useStartLiveSurvey(surveyId: string, prepare?: () => Promise<voi
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: sessionsKey(surveyId, account?.id) });
       void client.invalidateQueries({ queryKey: surveyEditorQueryKey(surveyId) });
+      void client.invalidateQueries({ queryKey: surveyResultsQueryKey(surveyId) });
       void client.invalidateQueries({ queryKey: surveyListQueryKey });
     },
   });
@@ -57,6 +62,7 @@ export function useLiveSurveyHost(sessionId: string) {
   const { account } = useAuth();
   return useQuery({
     queryKey: hostKey(sessionId, account?.id),
+    enabled: Boolean(sessionId),
     queryFn: () => getLiveSurveyHost(sessionId),
     refetchInterval: (query) => {
       const session = query.state.data;
@@ -67,11 +73,21 @@ export function useLiveSurveyHost(sessionId: string) {
 }
 
 export function useSetLiveSurveyReactions(sessionId: string) {
+  return useHostSetting(sessionId, (enabled: boolean) => setLiveSurveyReactions(sessionId, enabled));
+}
+
+export function useSetLiveSurveyWordCloudMode(sessionId: string) {
+  return useHostSetting(sessionId, ({ step, mode }: { step: number; mode: WordCloudMode }) =>
+    setLiveSurveyWordCloudMode(sessionId, step, mode),
+  );
+}
+
+function useHostSetting<T>(sessionId: string, mutationFn: (input: T) => Promise<LiveSurveyHostState>) {
   const { account } = useAuth();
   const client = useQueryClient();
   const queryKey = hostKey(sessionId, account?.id);
   return useMutation({
-    mutationFn: (enabled: boolean) => setLiveSurveyReactions(sessionId, enabled),
+    mutationFn,
     onSuccess: async (session) => {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, session);
@@ -125,6 +141,9 @@ export function useAdvanceLiveSurvey(sessionId: string) {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, session);
       void client.invalidateQueries({ queryKey: sessionsKey(session.surveyId, account?.id) });
+      if (session.status === 'closed' || session.step === 0) {
+        void client.invalidateQueries({ queryKey: surveyListQueryKey });
+      }
     },
     onError: () => { void client.invalidateQueries({ queryKey }); },
   });

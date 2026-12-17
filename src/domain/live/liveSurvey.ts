@@ -6,6 +6,8 @@ import type {
   SurveyChoiceResult,
   SurveyEditor,
   SurveyPrivacySettings,
+  SurveyQuestion,
+  WordCloudMode,
 } from '../surveys/survey';
 import { getScaleStats } from '../surveys/scaleResults';
 import type { ReactionCounts } from './liveReactions';
@@ -21,6 +23,7 @@ export type LiveSurveyQuestion = {
   type?: QuestionType;
   prompt: string;
   description: string | null;
+  wordCloudMode?: WordCloudMode | null;
   chartType: 'bar' | 'pie';
   colorMode: QuestionVisualizationColorMode;
 } & (
@@ -64,11 +67,21 @@ export type LiveSurveyParticipantState = LiveSurveyState & {
 };
 
 export type LiveSurveySummary = {
+  surveyId: string;
+  endedAt: string | null;
+  purgeAt: string;
+  hasAnswers: boolean;
   id: string;
   createdAt: string;
   status: LiveSurveyStatus;
   moderateText: boolean | null;
 };
+
+// Skip an empty rehearsal when opening results, but keep it in the selector.
+export function latestCompletedRound(sessions: LiveSurveySummary[]) {
+  const closed = sessions.filter((session) => session.status === 'closed');
+  return closed.find((session) => session.hasAnswers) ?? closed[0];
+}
 
 export type LiveSurveyModeration = {
   surveyId: string;
@@ -82,9 +95,21 @@ export type LiveSurveyModeration = {
 
 export type LiveSurveyAnswer = { text: string } | { optionId: string };
 
-export function getLiveSurveyEligibilityIssue(survey: SurveyEditor) {
-  if (survey.status !== 'published' && !(survey.liveOnly && survey.status === 'draft')) {
-    return 'Publiser skjemaet for å kunne holde en liveøkt.';
+export const defaultLiveRetentionDays = 730;
+
+export function getLiveRetentionLabel(privacy: SurveyPrivacySettings | null) {
+  const days = privacy?.enabled ? privacy.retentionDays : null;
+  return days && days < defaultLiveRetentionDays ? `${days} dager` : '2 år';
+}
+
+export function getLiveSurveyEligibilityIssue(
+  survey: Pick<SurveyEditor, 'status' | 'liveOnly' | 'responseMode' | 'privacySettings' | 'startsAt' | 'endsAt'> &
+    { questions: SurveyQuestion[] },
+) {
+  if (!survey.liveOnly && survey.status !== 'published') {
+    return survey.status === 'closed'
+      ? 'Åpne skjemaet for nye svar før du starter en liveøkt.'
+      : 'Publiser skjemaet for å kunne holde en liveøkt.';
   }
   if (survey.responseMode !== 'anonymous') {
     return 'Liveøkter krever at svarmodus er satt til anonym.';

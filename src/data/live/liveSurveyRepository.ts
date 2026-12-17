@@ -6,6 +6,7 @@ import type {
   LiveSurveyParticipantState,
   LiveSurveySummary,
 } from '../../domain/live/liveSurvey';
+import type { WordCloudMode } from '../../domain/surveys/survey';
 import { publicSupabase, supabase } from '../supabase/client';
 
 function getClient(publicAccess = false) {
@@ -25,6 +26,13 @@ export async function startLiveSurvey(surveyId: string, moderateText: boolean) {
   return data;
 }
 
+export async function latestLiveSurveySessions(surveyIds: string[]) {
+  if (surveyIds.length === 0) return [];
+  const { data, error } = await getClient().rpc('latest_live_survey_sessions', { p_survey_ids: surveyIds });
+  if (error) throw error;
+  return data as unknown as LiveSurveySummary[];
+}
+
 export async function listLiveSurveySessions(surveyId: string) {
   const { data, error } = await getClient().rpc('list_live_survey_sessions', { p_survey_id: surveyId });
   if (error) throw error;
@@ -35,6 +43,14 @@ export async function getLiveSurveyHost(sessionId: string) {
   const { data, error } = await getClient().rpc('get_live_survey_host', { p_session_id: sessionId });
   if (error) throw error;
   return data as unknown as LiveSurveyHostState | null;
+}
+
+export async function setLiveSurveyWordCloudMode(sessionId: string, step: number, mode: WordCloudMode) {
+  const { data, error } = await getClient().rpc('set_live_survey_word_cloud_mode', {
+    p_session_id: sessionId, p_step: step, p_mode: mode,
+  });
+  if (error) throw error;
+  return data as unknown as LiveSurveyHostState;
 }
 
 export async function setLiveSurveyReactions(sessionId: string, enabled: boolean) {

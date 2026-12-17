@@ -172,11 +172,16 @@ the editor, where you can combine single-select questions, scales and free text.
 **Liveøkt** under **Varighet**.
 You can also start a live session from a published survey with ordinary duration.
 Use **Vis første spørsmål** and **Neste spørsmål** to control the mobile screens.
-Finished sessions are under **Tidligere liveøkter** on the survey editor. The QR code stays the same
-throughout the session. Live responses are summarized separately. A room
-closes after eight hours or when the survey ends, whichever comes first.
-Session data is kept for up to 30 days, or less if the survey specifies a
-shorter retention period.
+The dashboard and **Skjemaer** show the type and current state separately.
+Opening a completed survey or live session goes straight to results. **Se skjema**
+opens the questionnaire. For multiple rounds choose **Gjennomføring** to view
+an earlier snapshot. The newest round with answers is selected by default,
+even if a later rehearsal had no answers. **Start ny økt** creates a separate room and QR code even
+for a previously closed live-only survey. Ordinary responses and live rounds
+are kept separate. A room closes after eight hours or when the survey ends,
+whichever comes first. New sessions retain results for 730 days by default
+or the shorter enabled survey privacy period. Existing rooms keep their original
+deadline. The results show the deletion date for each round.
 
 **Reaksjoner** is on by default. The host can toggle it in the QR lobby or
 during a question. After submitting an answer, participants can swipe to select
@@ -188,9 +193,16 @@ Temporary counters are cleared when the host changes questions,
 disables reactions or ends the session. If a session expires unattended,
 its counters are inaccessible and deleted with the session.
 
-Free-text questions become live word clouds. Each participant can send one short
-answer (up to 140 characters) per question. A repeated word counts once per answer.
-The cloud shows up to 36 frequent words. Remind participants to avoid personal details.
+Each free-text question has a word cloud setting for both surveys and live sessions.
+**Hele svar** (default) counts each response as one phrase, ignoring capitalization
+and extra whitespace. **Enkeltord** counts individual words and filters common words.
+Existing questions and older sessions retain **Enkeltord**. Changing the survey
+results setting updates the question for future sessions. Switching during a live
+session applies only to that question in the current session and its summary.
+
+Each participant can send one short live answer (up to 140 characters) per question.
+In **Enkeltord**, a repeated word counts once per live answer. The cloud displays
+up to 36 entries. Remind participants to avoid personal details.
 
 Review is on by default. Sign in on a separate device, open the active survey and
 choose **Moderer ordsky**. Approve or reject whole answers there. Only approved answers

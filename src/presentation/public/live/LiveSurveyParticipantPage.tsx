@@ -125,7 +125,10 @@ function LiveVoteForm({
   const confirmedOption = vote.data ?? savedOptionId;
   const confirmed = isText ? textSubmitted || vote.isSuccess : Boolean(confirmedOption);
   const disabled = vote.isPending;
-  const valid = isText ? liveAnswerWords(text).size > 0 : Boolean(optionId);
+  const wholeAnswers = question.wordCloudMode === 'answers';
+  const valid = isText
+    ? wholeAnswers ? /\p{L}/u.test(text) : liveAnswerWords(text).size > 0
+    : Boolean(optionId);
   const QuestionIcon = isText ? MessageSquareText : question.scaleVariant ? Gauge : ListChecks;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -191,12 +194,14 @@ function LiveVoteForm({
             <small id="live-text-length">{text.length} / {liveTextLimit} tegn</small>
             <p id="live-text-hint">
               {moderateText
-                ? 'Verten godkjenner svar før ordene vises i ordskyen.'
-                : 'Ordene vises direkte i ordskyen på storskjermen.'}
+                ? 'Verten godkjenner svar før de vises i ordskyen.'
+                : 'Svaret vises direkte i ordskyen på storskjermen.'}
               {' '}Unngå navn og personopplysninger.
             </p>
             {text.trim() && !valid ? (
-              <p role="status">Skriv et beskrivende ord med minst to tegn.</p>
+              <p role="status">
+                {wholeAnswers ? 'Skriv et svar med bokstaver.' : 'Skriv et beskrivende ord med minst to tegn.'}
+              </p>
             ) : null}
           </div>
         ) : question.scaleVariant ? (

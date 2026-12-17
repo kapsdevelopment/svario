@@ -13,7 +13,9 @@ import {
   type SurveyQuestion,
   type SurveyQuestionFields,
   type SurveySection,
+  type WordCloudMode,
 } from '../../../domain/surveys/survey';
+import { WordCloudModeSwitch } from '../WordCloudModeSwitch';
 
 const scalePresets = [
   { label: 'Likert 1-5', min: 1, max: 5, variant: 'buttons' },
@@ -36,6 +38,7 @@ export type QuestionDraft = {
   scaleMin: number;
   scaleMax: number;
   scaleVariant: QuestionScaleVariant;
+  wordCloudMode?: WordCloudMode;
   scaleOptOut?: ScaleOptOut | null;
 };
 
@@ -53,6 +56,7 @@ export function createQuestionDraft(question?: SurveyQuestion): QuestionDraft {
     scaleMin: question?.scaleMin ?? questionScaleDefaults.min,
     scaleMax: question?.scaleMax ?? questionScaleDefaults.max,
     scaleVariant: question?.scaleVariant ?? 'buttons',
+    wordCloudMode: question?.type === 'free_text' ? question.wordCloudMode : 'answers',
     scaleOptOut: question?.scaleOptOut ?? null,
   };
 }
@@ -127,6 +131,7 @@ export function QuestionForm({
         scaleMax: isScale ? scaleMax : null,
         scaleVariant: isScale ? scaleVariant : null,
         scaleOptOut: isScale ? draft.scaleOptOut ?? null : null,
+        ...(type === 'free_text' ? { wordCloudMode: draft.wordCloudMode ?? 'answers' } : {}),
         optionLabels,
       });
       setCustomScale(false);
@@ -190,14 +195,27 @@ export function QuestionForm({
               maxLength={500}
               value={draft.prompt}
               disabled={locked}
-              placeholder={liveOnly && type === 'free_text' ? 'Beskriv dagen med ett ord' : 'Hva bør vi prioritere neste kvartal?'}
+              placeholder={liveOnly && type === 'free_text' ? 'Hva tar du med deg fra dagen?' : 'Hva bør vi prioritere neste kvartal?'}
               onChange={(event) => change({ prompt: event.target.value })}
             />
           )}
         </label>
       </div>
-      {liveOnly && type === 'free_text' ? (
-        <p>Hver deltaker kan skrive inntil {liveTextLimit} tegn. Ord som flere bruker, vises større i ordskyen.</p>
+      {type === 'free_text' ? (
+        <div className="question-form__cloud">
+          <strong>Ordsky</strong>
+          <WordCloudModeSwitch
+            mode={draft.wordCloudMode ?? 'answers'}
+            disabled={locked}
+            onChange={(wordCloudMode) => change({ wordCloudMode })}
+          />
+          <p>
+            {draft.wordCloudMode === 'words'
+              ? '«Godt samarbeid» telles som to ord. Vanlige småord filtreres bort.'
+              : '«Godt samarbeid» vises samlet. Like svar vises større.'}
+            {liveOnly ? ` Hver deltaker kan skrive inntil ${liveTextLimit} tegn.` : ''}
+          </p>
+        </div>
       ) : null}
       <label>
         Beskrivelse

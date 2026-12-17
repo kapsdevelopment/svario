@@ -33,6 +33,10 @@ const actionDetails = {
   },
 } as const;
 
+function actionLabel({ survey, action }: PublicationChange) {
+  return survey.liveOnly && action === 'unpublish' ? 'Tilbake til utkast' : actionDetails[action].label;
+}
+
 export function useSurveyPublicationControls(
   surveys: PublicationSurvey[],
   onUnpublish?: (surveyId: string) => void,
@@ -51,7 +55,9 @@ export function useSurveyPublicationControls(
     }
 
     const buttonClass = `button button--secondary ${className}`;
-    if (action === 'reopen' && !isWithinResponsePeriod(survey)) {
+    if (survey.liveOnly && action !== 'unpublish') return null;
+    const expired = survey.endsAt && Date.parse(survey.endsAt) <= Date.now();
+    if ((action === 'reopen' && !isWithinResponsePeriod(survey)) || (action === 'close' && expired)) {
       return (
         <Link className={buttonClass} to={routes.editSurveyDuration(survey.id)}>
           <CalendarDays size={16} aria-hidden="true" />
@@ -60,7 +66,8 @@ export function useSurveyPublicationControls(
       );
     }
 
-    const { label, icon: Icon } = actionDetails[action];
+    const { icon: Icon } = actionDetails[action];
+    const label = actionLabel({ survey, action });
     return (
       <button
         className={buttonClass}
@@ -97,7 +104,7 @@ export function useSurveyPublicationControls(
   const completedStatus = surveys.find((survey) => survey.id === completed?.survey.id)?.status;
   const details = completed ? actionDetails[completed.action] : null;
   const notice = details && details.status === completedStatus ? details.notice : null;
-  const label = selected ? actionDetails[selected.action].label : '';
+  const label = selected ? actionLabel(selected) : '';
   const feedback = change.isError ? (
     <div className="form-alert form-alert--error" role="alert">
       {getUserFacingErrorMessage(change.error, 'Kunne ikke endre publiseringen. Prøv igjen.')}

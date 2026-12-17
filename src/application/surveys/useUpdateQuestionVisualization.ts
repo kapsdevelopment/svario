@@ -11,13 +11,9 @@ export function useUpdateQuestionVisualization(surveyId: string) {
   return useMutation({
     mutationFn: (input: UpdateQuestionVisualizationInput) =>
       updateQuestionVisualization(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: surveyResultsQueryKey(surveyId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: surveyEditorQueryKey(surveyId),
-      });
-    },
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: surveyResultsQueryKey(surveyId) }),
+      queryClient.invalidateQueries({ queryKey: surveyEditorQueryKey(surveyId) }),
+    ]),
   });
 }

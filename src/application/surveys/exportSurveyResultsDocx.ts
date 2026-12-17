@@ -1,3 +1,4 @@
+import { getSurveyStatusLabel } from '../../domain/surveys/surveyStatus';
 import {
   AlignmentType,
   BorderStyle,
@@ -31,11 +32,9 @@ import {
   formatQuestionResultMeta,
   formatSurveyWindow,
   getResponseModeLabel,
-  statusLabel,
 } from './exportSurveyResultsShared';
 import type {
   SurveyChoiceResult,
-  SurveyFreeTextResult,
   SurveyLikertResult,
   SurveyQuestionResult,
   SurveyResults,
@@ -140,7 +139,7 @@ class DocxReportWriter {
     });
     this.addMutedText(
       `${getResponseModeLabel(this.results.responseMode)} - ${
-        statusLabel[this.results.status]
+        getSurveyStatusLabel(this.results)
       }`,
       180,
     );
@@ -184,7 +183,7 @@ class DocxReportWriter {
         ['Felt', 'Verdi'],
         [
           ['Skjema', this.results.slug],
-          ['Status', statusLabel[this.results.status]],
+          ['Status', getSurveyStatusLabel(this.results)],
           ['Svarmodus', getResponseModeLabel(this.results.responseMode)],
           ['Opprettet', formatDateTime(this.results.createdAt)],
           [
@@ -272,7 +271,7 @@ class DocxReportWriter {
     }
 
     if (result.question.type === 'free_text') {
-      await this.addFreeTextResults(result.freeTextResults);
+      await this.addFreeTextResults(result);
     }
 
     if (result.skippedCount > 0) {
@@ -331,13 +330,13 @@ class DocxReportWriter {
     );
   }
 
-  private async addFreeTextResults(results: SurveyFreeTextResult[]) {
+  private async addFreeTextResults({ freeTextResults: results, question }: SurveyQuestionResult) {
     if (results.length === 0) {
       this.addMutedText('Ingen fritekstsvar ennå.');
       return;
     }
 
-    const wordCloud = buildFreeTextWordCloud(results).slice(0, 22);
+    const wordCloud = buildFreeTextWordCloud(results, question.wordCloudMode).slice(0, 22);
 
     if (wordCloud.length > 0) {
       await this.addWordCloudSummary(wordCloud);
@@ -365,7 +364,7 @@ class DocxReportWriter {
 
   private async addWordCloudSummary(items: FreeTextWordCloudItem[]) {
     const wordCloudImage = await createFreeTextWordCloudImage(items);
-    this.addText('Toppord', {
+    this.addText('Ordsky', {
       bold: true,
       color: exportColors.pine,
       keepNext: true,
@@ -378,9 +377,9 @@ class DocxReportWriter {
         children: [
           new ImageRun({
             altText: {
-              description: `Ordsky med ${items.length} toppord fra fritekstsvar`,
-              name: 'Toppord',
-              title: 'Toppord',
+              description: 'Ordsky fra fritekstsvar',
+              name: 'Ordsky',
+              title: 'Ordsky',
             },
             data: wordCloudImage.svgBytes,
             fallback: {

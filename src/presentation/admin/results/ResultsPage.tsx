@@ -17,7 +17,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -37,12 +37,18 @@ import { routes } from '../../../app/routes';
 import { getUserFacingErrorMessage as getErrorMessage } from '../../../application/errors/userFacingError';
 import {
   buildFreeTextWordCloud,
+  buildLiveWordCloud,
+  cloudCountLabel,
+  wordCloudLines,
   type FreeTextWordCloudItem,
 } from '../../../application/surveys/buildFreeTextWordCloud';
 import {
   buildSurveyResultsCsv,
   createSurveyResultsCsvFileName,
 } from '../../../application/surveys/exportSurveyResultsCsv';
+import { useLiveSurveySessions } from '../../../application/live/useLiveSurvey';
+import { getLiveSurveyResults, latestCompletedRound, type LiveSurveyResult } from '../../../domain/live/liveSurvey';
+import { displayStateLabel, getSurveyDisplayState } from '../../../domain/surveys/surveyStatus';
 import { useSurveyList } from '../../../application/surveys/useSurveyList';
 import { useSurveyResults } from '../../../application/surveys/useSurveyResults';
 import { useUpdateQuestionVisualization } from '../../../application/surveys/useUpdateQuestionVisualization';
@@ -56,13 +62,17 @@ import type {
   SurveyQuestionResult,
   SurveyResults,
   SurveySummary,
+  WordCloudMode,
 } from '../../../domain/surveys/survey';
 import { downloadBlobFile } from '../../../infrastructure/files/downloadBlobFile';
 import { downloadTextFile } from '../../../infrastructure/files/downloadTextFile';
 import { Panel } from '../../shared/components/Panel';
+import { WordCloudModeSwitch } from '../WordCloudModeSwitch';
 import { useSurveyPublicationControls } from '../surveys/SurveyPublicationControls';
+import { LiveRoundResults } from './LiveRoundResults';
 
 export function ResultsPage() {
+  const [params] = useSearchParams();
   const { surveyId } = useParams();
   const navigate = useNavigate();
   const {
@@ -70,14 +80,20 @@ export function ResultsPage() {
     isError,
     isLoading,
     live,
-  } = useSurveyResults(surveyId, { live: true });
+  } = useSurveyResults(surveyId, { live: !params.has('session') });
+  const showRound = Boolean(results && (results.liveOnly || params.has('session')));
+  const sessions = useLiveSurveySessions(surveyId ?? '', false,
+    Boolean(results && results.status !== 'draft' && (showRound || results.responseMode === 'anonymous')),
+  );
+  const lastRound = latestCompletedRound(sessions.data ?? []);
   const livePulse = useLiveResultPulse(results);
   const publication = useSurveyPublicationControls(
-    results ? [results] : [],
+    results && !showRound ? [results] : [],
     (id) => navigate(routes.editSurvey(id)),
   );
+  const isActive = results && getSurveyDisplayState(results) === 'active';
   const publicationAction = results
-    ? publication.renderButton(results, 'live-results-status__toggle')
+    ? publication.renderButton(results, isActive ? 'live-results-status__toggle' : '')
     : null;
 
   if (!surveyId) {
@@ -90,27 +106,46 @@ export function ResultsPage() {
     );
   }
 
+  if (results && results.status !== 'draft' && showRound) {
+    return (
+      <LiveRoundResults
+        survey={results}
+        sessions={sessions}
+        renderResult={(item) => <LiveResultCard key={item.question.id} result={item} />}
+      />
+    );
+  }
+
   return (
     <div className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Analyse</p>
+          <p className="eyebrow">Resultater · Spørreundersøkelse</p>
           <h1>{results?.title ?? 'Resultater'}</h1>
           {results ? <ResultsMetaPills results={results} /> : null}
-          {results?.status === 'published' ? (
+          {isActive ? (
             <LiveResultsStatus
               live={live}
               pulse={livePulse}
               publicationAction={publicationAction}
             />
-          ) : publicationAction ? (
-            <div className="results-publication-action">{publicationAction}</div>
           ) : null}
         </div>
-        <Link className="button button--secondary" to={routes.surveys}>
-          <ArrowLeft size={18} aria-hidden="true" />
-          Skjemaer
-        </Link>
+        <div className="inline-actions round-actions">
+          {!isActive ? publicationAction : null}
+          {lastRound ? (
+            <Link className="button button--secondary" to={routes.roundResults(surveyId, lastRound.id)}>
+              Resultater fra liveøkter
+            </Link>
+          ) : null}
+          <Link className="button button--secondary" to={routes.editSurvey(surveyId)}>
+            <ClipboardList size={17} aria-hidden="true" /> Se skjema
+          </Link>
+          <Link className="button button--secondary" to={routes.surveys}>
+            <ArrowLeft size={18} aria-hidden="true" />
+            Skjemaer
+          </Link>
+        </div>
       </header>
 
       {publication.feedback}
@@ -144,7 +179,7 @@ export function ResultsOverviewPage() {
         <div>
           <p className="eyebrow">Analyse</p>
           <h1>Resultater</h1>
-          <p>Velg et publisert eller lukket skjema for å se svar og eksport.</p>
+          <p>Velg en spørreundersøkelse eller liveøkt for å se resultatene.</p>
         </div>
         <Link className="button button--secondary" to={routes.surveys}>
           <ArrowLeft size={18} aria-hidden="true" />
@@ -228,19 +263,65 @@ export function ResultsPresentationPage() {
   );
 }
 
+function LiveResultCard({ result }: { result: LiveSurveyResult }) {
+  const { question } = result;
+  const { total, results, scale } = getLiveSurveyResults(result);
+  return (
+    <Panel title={`${result.step + 1}. ${question.prompt}`} subtitle={`${total} svar`}>
+      {question.description ? <p className="result-question-description">{question.description}</p> : null}
+      {!total ? (
+        <p>Ingen svar på dette spørsmålet.</p>
+      ) : question.type === 'free_text' ? (
+        <LiveWordCloud result={result} closed />
+      ) : scale ? (
+        <LikertResultView
+          average={scale.average}
+          chartType={question.chartType}
+          colorMode={question.colorMode}
+          results={scale.results}
+          scaleVariant={scale.variant}
+        />
+      ) : (
+        <ChoiceResultView chartType={question.chartType} colorMode={question.colorMode} results={results} />
+      )}
+    </Panel>
+  );
+}
+
+export function LiveWordCloud({ result, closed = false }: { result: LiveSurveyResult; closed?: boolean }) {
+  // Sessions created before the mode was added used individual words.
+  const mode = result.question.wordCloudMode ?? 'words';
+  const items = buildLiveWordCloud(result.texts ?? [], mode);
+  if (items.length === 0) {
+    return (
+      <div className="empty-state live-survey-slide__waiting">
+        {closed || result.texts?.length
+          ? 'Ingen treff i ordskyen.'
+          : result.pendingCount ? 'Venter på godkjenning …' : 'Venter på de første svarene …'}
+      </div>
+    );
+  }
+  return <WordCloud mode={mode} colorMode={result.question.colorMode} items={items} live />;
+}
+
 function ResultsMetaPills({ results }: { results: SurveyResults }) {
+  const state = getSurveyDisplayState(results);
   return (
     <div className="status-row results-meta-pills" aria-label="Skjemametadata">
       <span className="status-pill status-pill--meta">
         {responseModeLabel[results.responseMode]}
       </span>
-      <span className={`status-pill status-pill--${results.status}`}>
-        {statusLabel[results.status]}
+      <span className={`status-pill status-pill--${state}`}>
+        {displayStateLabel[state]}
       </span>
       <span className="status-pill status-pill--meta">
-        {formatSurveyEndDate(results.endsAt)}
+        {results.status === 'closed'
+          ? `Stengt av arrangøren${results.closedAt ? ' ' + formatDate(results.closedAt) : ''}`
+          : state === 'finished' && results.endsAt
+            ? `Svarfristen gikk ut ${formatDate(results.endsAt)}`
+            : formatSurveyEndDate(results.endsAt)}
       </span>
-      <span className="status-pill status-pill--meta">{results.slug}</span>
+      {state !== 'finished' ? <span className="status-pill status-pill--meta">{results.slug}</span> : null}
     </div>
   );
 }
@@ -282,7 +363,7 @@ function ResultsSurveyPicker({ surveys }: { surveys: SurveySummary[] }) {
         {surveys.map((survey) => (
           <div className="table-list__row" key={survey.id}>
             <Link to={routes.results(survey.id)}>{survey.title}</Link>
-            <span>{statusLabel[survey.status]}</span>
+            <span>{displayStateLabel[getSurveyDisplayState(survey)]}</span>
           </div>
         ))}
       </div>
@@ -613,7 +694,7 @@ function ResultsContent({
       </div>
 
       {results.responseCount === 0 ? (
-        <Panel title="Ingen svar ennå" subtitle="Del lenken og kom tilbake hit." />
+        <Panel title={getSurveyDisplayState(results) === 'finished' ? 'Avsluttet uten svar' : 'Ingen svar ennå'} />
       ) : null}
 
       <div className="results-stack">
@@ -899,6 +980,7 @@ function PresentationQuestionVisual({
 
   return (
     <FreeTextPresentationView
+      mode={result.question.wordCloudMode}
       colorMode={colorMode}
       results={result.freeTextResults}
     />
@@ -907,12 +989,14 @@ function PresentationQuestionVisual({
 
 function FreeTextPresentationView({
   colorMode,
+  mode,
   results,
 }: {
   colorMode: ResultColorMode;
+  mode: WordCloudMode;
   results: SurveyQuestionResult['freeTextResults'];
 }) {
-  const wordCloud = buildFreeTextWordCloud(results);
+  const wordCloud = buildFreeTextWordCloud(results, mode);
 
   if (wordCloud.length === 0) {
     return (
@@ -923,7 +1007,7 @@ function FreeTextPresentationView({
     );
   }
 
-  return <WordCloud colorMode={colorMode} items={wordCloud} />;
+  return <WordCloud mode={mode} colorMode={colorMode} items={wordCloud} />;
 }
 
 function QuestionResultCard({
@@ -953,8 +1037,10 @@ function QuestionResultCard({
   function saveVisualizationPreference(
     visualizationType: QuestionVisualizationType,
     visualizationColorMode: ResultColorMode,
+    wordCloudMode?: WordCloudMode,
   ) {
     updateVisualization.mutate({
+      wordCloudMode,
       questionId: result.question.id,
       visualizationType,
       visualizationColorMode,
@@ -1004,7 +1090,13 @@ function QuestionResultCard({
                   Kake
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <WordCloudModeSwitch
+                mode={result.question.wordCloudMode}
+                disabled={updateVisualization.isPending}
+                onChange={(mode) => saveVisualizationPreference(currentVisualizationType, colorMode, mode)}
+              />
+            )}
             <div className="visual-switch" aria-label="Fargevalg">
               <button
                 aria-pressed={colorMode === 'muted'}
@@ -1029,6 +1121,9 @@ function QuestionResultCard({
         ) : null
       }
     >
+      {updateVisualization.isError ? (
+        <p role="alert">Kunne ikke lagre visningen. Prøv igjen.</p>
+      ) : null}
       {result.question.description ? (
         <p className="result-question-description">{result.question.description}</p>
       ) : null}
@@ -1053,6 +1148,7 @@ function QuestionResultCard({
 
       {result.question.type === 'free_text' ? (
         <FreeTextResultView
+          mode={result.question.wordCloudMode}
           colorMode={colorMode}
           results={result.freeTextResults}
         />
@@ -1304,9 +1400,11 @@ function PieResultChart<TData extends { count: number; label: string; color?: st
 
 function FreeTextResultView({
   colorMode,
+  mode,
   results,
 }: {
   colorMode: ResultColorMode;
+  mode: WordCloudMode;
   results: SurveyQuestionResult['freeTextResults'];
 }) {
   const [currentPage, setCurrentPage] = useState(1);
@@ -1339,12 +1437,12 @@ function FreeTextResultView({
     );
   }
 
-  const wordCloud = buildFreeTextWordCloud(results);
+  const wordCloud = buildFreeTextWordCloud(results, mode);
 
   return (
     <>
       {wordCloud.length > 0 ? (
-        <WordCloud colorMode={colorMode} items={wordCloud} />
+        <WordCloud mode={mode} colorMode={colorMode} items={wordCloud} />
       ) : null}
 
       <div className="free-text-results-block" ref={resultsTopRef}>
@@ -1413,26 +1511,33 @@ function FreeTextResultView({
 export function WordCloud({
   colorMode,
   items,
+  mode,
   live = false,
 }: {
   colorMode: ResultColorMode;
   items: FreeTextWordCloudItem[];
+  mode: WordCloudMode;
   live?: boolean;
 }) {
   const placedItems = buildWordCloudLayout(items);
+  const countLabel = cloudCountLabel(placedItems.length, mode);
+  // Remove unused space on either side so short clouds stay legible on narrow screens.
+  const viewWidth = Math.min(wordCloudWidth, Math.max(360, ...placedItems.map((item) =>
+    Math.abs(2 * item.x - wordCloudWidth) + item.width + 2 * wordCloudPadding,
+  )));
 
   return (
     <div className="word-cloud-block">
       <div className="word-cloud-block__header">
         <span>Ordsky</span>
-        <span>{placedItems.length} ord</span>
+        <span>{countLabel}</span>
       </div>
       <div className="word-cloud" aria-label="Ordsky for fritekstsvar">
         <svg
-          aria-label={`Ordsky med ${placedItems.length} ord`}
+          aria-label={`Ordsky med ${countLabel}`}
           className="word-cloud__canvas"
           role="img"
-          viewBox={`0 0 ${wordCloudWidth} ${wordCloudHeight}`}
+          viewBox={`${(wordCloudWidth - viewWidth) / 2} 0 ${viewWidth} ${wordCloudHeight}`}
         >
           {placedItems.map((item, index) => {
             const itemStyle = {
@@ -1456,11 +1561,19 @@ export function WordCloud({
                   dominantBaseline="middle"
                   style={wordStyle}
                   textAnchor="middle"
-                  textLength={live ? Math.min(860, item.word.length * item.fontSize * 0.56) : undefined}
-                  lengthAdjust={live ? 'spacingAndGlyphs' : undefined}
                 >
                   <title>{`${item.word}: ${formatWordCount(item.count)}`}</title>
-                  {item.word}
+                  {item.lines.map((line, i) => (
+                    <tspan
+                      key={i}
+                      x={0}
+                      y={line.y}
+                      textLength={live || mode === 'answers' ? line.width : undefined}
+                      lengthAdjust="spacingAndGlyphs"
+                    >
+                      {line.text}
+                    </tspan>
+                  ))}
                 </text>
               </g>
             );
@@ -1472,6 +1585,7 @@ export function WordCloud({
 }
 
 type PlacedWordCloudItem = FreeTextWordCloudItem & {
+  lines: ReturnType<typeof wordCloudLines>;
   fontSize: number;
   height: number;
   rotation: number;
@@ -1499,7 +1613,8 @@ function buildWordCloudLayout(
   for (const [index, item] of items.entries()) {
     const fontSize = getCloudFontSize(item);
     const rotation = getCloudRotation(item, index);
-    const bounds = estimateCloudWordBounds(item.word, fontSize, rotation);
+    const lines = wordCloudLines(item.word, fontSize);
+    const bounds = estimateCloudWordBounds(lines, fontSize, rotation);
     const position = findCloudWordPosition(bounds, placedItems, item.word, index);
 
     if (!position) {
@@ -1510,6 +1625,7 @@ function buildWordCloudLayout(
       ...item,
       ...bounds,
       ...position,
+      lines,
       fontSize,
       rotation,
     });
@@ -1533,7 +1649,7 @@ function getCloudFontSize(item: FreeTextWordCloudItem) {
 }
 
 function getCloudRotation(item: FreeTextWordCloudItem, index: number) {
-  if (index < 5) {
+  if (index < 5 || item.word.length > 15) {
     return 0;
   }
 
@@ -1542,12 +1658,12 @@ function getCloudRotation(item: FreeTextWordCloudItem, index: number) {
 }
 
 function estimateCloudWordBounds(
-  word: string,
+  lines: ReturnType<typeof wordCloudLines>,
   fontSize: number,
   rotation: number,
 ) {
-  const textWidth = Math.max(fontSize * 1.8, word.length * fontSize * 0.56);
-  const textHeight = fontSize * 0.84;
+  const textWidth = Math.max(fontSize * 1.8, ...lines.map((line) => line.width));
+  const textHeight = fontSize * (0.84 + (lines.length - 1) * 1.15);
   const radians = (Math.abs(rotation) * Math.PI) / 180;
   const width =
     Math.cos(radians) * textWidth + Math.sin(radians) * textHeight + 8;
@@ -1765,12 +1881,6 @@ function getQuestionResultTypeLabel(question: SurveyQuestionResult['question']) 
 
   return questionTypeLabel.likert_scale;
 }
-
-const statusLabel = {
-  draft: 'Utkast',
-  published: 'Publisert',
-  closed: 'Lukket',
-} satisfies Record<SurveyResults['status'], string>;
 
 const responseModeLabel = {
   anonymous: 'Anonyme svar',

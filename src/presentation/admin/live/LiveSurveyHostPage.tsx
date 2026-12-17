@@ -5,8 +5,12 @@ import { Link, useParams } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
 import { getUserFacingErrorMessage } from '../../../application/errors/userFacingError';
-import { useAdvanceLiveSurvey, useLiveSurveyHost, useSetLiveSurveyReactions } from '../../../application/live/useLiveSurvey';
-import { buildLiveWordCloud } from '../../../application/surveys/buildFreeTextWordCloud';
+import {
+  useAdvanceLiveSurvey,
+  useLiveSurveyHost,
+  useSetLiveSurveyReactions,
+  useSetLiveSurveyWordCloudMode,
+} from '../../../application/live/useLiveSurvey';
 import {
   getLiveSurveyResults,
   isLiveSurveyId,
@@ -15,7 +19,8 @@ import {
 } from '../../../domain/live/liveSurvey';
 import { Panel } from '../../shared/components/Panel';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
-import { ChoiceResultView, LikertResultView, WordCloud } from '../results/ResultsPage';
+import { WordCloudModeSwitch } from '../WordCloudModeSwitch';
+import { ChoiceResultView, LikertResultView, LiveWordCloud } from '../results/ResultsPage';
 import { LiveReactionStream } from './LiveReactionStream';
 
 export function LiveSurveyHostPage() {
@@ -29,6 +34,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
   const session = useLiveSurveyHost(sessionId);
   const advance = useAdvanceLiveSurvey(sessionId);
   const reactions = useSetLiveSurveyReactions(sessionId);
+  const cloud = useSetLiveSurveyWordCloudMode(sessionId);
   const [confirmation, setConfirmation] = useState<{ action: 'finish' | 'next' | 'moderate'; step: number } | null>(null);
 
   if (session.isPending) {
@@ -46,7 +52,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
 
   const current = session.data;
   const reactionsOn = reactions.isPending ? reactions.variables : Boolean(current.reactionKey);
-  const updating = advance.isPending || reactions.isPending;
+  const updating = advance.isPending || reactions.isPending || cloud.isPending;
   const dialog = confirmation?.step === current.step ? confirmation.action : null;
   function setDialog(action: 'finish' | 'next' | 'moderate' | null) {
     setConfirmation(action && { action, step: current.step });
@@ -63,6 +69,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
 
   function changeQuestion(finish: boolean) {
     reactions.reset();
+    cloud.reset();
     const discardPending = (dialog === 'finish' || dialog === 'next') && pending > 0;
     advance.mutate({ step: current.step, finish, discardPending }, {
       onSuccess: (updated) => {
@@ -80,6 +87,13 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
           <span>Svario · Liveøkt</span>
           <strong>{current.title}</strong>
         </div>
+        {!isClosed && currentResult?.question.type === 'free_text' ? (
+          <WordCloudModeSwitch
+            mode={currentResult.question.wordCloudMode ?? 'words'}
+            disabled={updating}
+            onChange={(mode) => cloud.mutate({ step: current.step, mode })}
+          />
+        ) : null}
         {!isClosed && current.reactionKey !== undefined ? (
           <button
             type="button"
@@ -143,13 +157,15 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
             <div className="live-survey-host__status" aria-live="polite">
               {(session.isRefetchError || session.fetchStatus === 'paused')
                 ? 'Mistet forbindelsen. Prøver igjen …'
-                : reactions.isError
-                  ? 'Kunne ikke endre reaksjonene. Prøv igjen.'
-                  : advance.isError
-                    ? getUserFacingErrorMessage(advance.error, 'Kunne ikke oppdatere økten. Prøv igjen.')
-                    : isLobby
-                      ? `${current.questionCount} spørsmål i økten`
-                      : 'Tar imot svar'}
+                : cloud.isError
+                  ? 'Kunne ikke endre ordskyen. Prøv igjen.'
+                  : reactions.isError
+                    ? 'Kunne ikke endre reaksjonene. Prøv igjen.'
+                    : advance.isError
+                      ? getUserFacingErrorMessage(advance.error, 'Kunne ikke oppdatere økten. Prøv igjen.')
+                      : isLobby
+                        ? `${current.questionCount} spørsmål i økten`
+                        : 'Tar imot svar'}
             </div>
             <button
               className="button button--primary"
@@ -163,10 +179,14 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
             </button>
           </>
         ) : (
-          <Link className="button button--secondary" to={routes.editSurvey(current.surveyId)}>
-            <ArrowLeft size={18} aria-hidden="true" />
-            Tilbake til skjema
-          </Link>
+          <div className="inline-actions">
+            <Link className="button button--secondary" to={routes.editSurvey(current.surveyId)}>
+              Se skjema
+            </Link>
+            <Link className="button button--primary" to={routes.roundResults(current.surveyId, sessionId)}>
+              Se resultater
+            </Link>
+          </div>
         )}
       </footer>
 
@@ -174,7 +194,7 @@ function LiveSurveyHost({ sessionId }: { sessionId: string }) {
         open={(dialog === 'finish' || dialog === 'next') && !isClosed}
         title={dialog === 'finish' ? 'Avslutte liveøkten?' : 'Gå videre til neste spørsmål?'}
         description={dialog === 'finish'
-          ? `Svar stenges på deltakernes mobiler. Du finner oppsummeringen under tidligere liveøkter. ${pendingNotice}`
+          ? `Svar stenges på deltakernes mobiler. Resultatene vises når du åpner skjemaet i oversikten. ${pendingNotice}`
           : pendingNotice || 'Alle svar er behandlet.'}
         confirmLabel={dialog === 'finish' ? 'Avslutt økt' : 'Neste spørsmål'}
         isPending={advance.isPending}
@@ -262,18 +282,6 @@ function LiveQuestionSlide({ session, result, url, showReactions }: {
   );
 }
 
-function LiveWordCloud({ result, closed = false }: { result: LiveSurveyResult; closed?: boolean }) {
-  const items = buildLiveWordCloud(result.texts ?? []);
-  if (items.length === 0) {
-    return (
-      <div className="empty-state live-survey-slide__waiting">
-        {closed ? 'Ingen ord å vise.' : result.pendingCount ? 'Venter på godkjenning …' : 'Venter på de første ordene …'}
-      </div>
-    );
-  }
-  return <WordCloud colorMode={result.question.colorMode} items={items} live />;
-}
-
 function JoinCode({ url, size }: { url: string; size: number }) {
   return <QRCodeSVG className="live-survey-qr" value={url} size={size} marginSize={4} level="M" title="QR-kode for å bli med i liveøkten" />;
 }
@@ -323,7 +331,7 @@ function LiveSurveySummary({ session }: { session: LiveSurveyHostState }) {
         {session.results.map((result) => {
           const { total, results } = getLiveSurveyResults(result);
           return (
-            <details key={result.question.id}>
+            <details key={result.question.id} open>
               <summary>
                 <span>{result.step + 1}. {result.question.prompt}</span>
                 <span>{total} svar</span>

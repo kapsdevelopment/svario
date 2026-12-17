@@ -1,5 +1,4 @@
 import {
-  BarChart3,
   CopyPlus,
   Pencil,
   Trash2,
@@ -22,6 +21,10 @@ import type {
 } from '../../../domain/surveys/survey';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { Panel } from '../../shared/components/Panel';
+import {
+  displayStateLabel, getSurveyDisplayState, isActiveSurvey, type SurveyDisplayState,
+} from '../../../domain/surveys/surveyStatus';
+import { getSurveyAction } from './surveyAction';
 import { SurveyCreateActions } from '../../shared/components/SurveyCreateActions';
 import { useSurveyPublicationControls } from './SurveyPublicationControls';
 
@@ -308,17 +311,14 @@ function SurveyListCard({
   onDelete,
 }: SurveyListCardProps) {
   const displayState = getSurveyDisplayState(survey);
-  const isLive = displayState === 'active' && !survey.liveOnly;
-  const primaryRoute = getPrimarySurveyRoute(survey);
-  const primaryActionLabel =
-    survey.status === 'draft' || survey.liveOnly
-      ? `Rediger ${survey.title}`
-      : `Se resultater for ${survey.title}`;
+  const isLive = displayState === 'running';
+  const { to, label, Icon } = getSurveyAction(survey);
+  const editing = to === routes.editSurvey(survey.id);
 
   return (
     <div
       className="survey-list-card-anchor scroll-anchor"
-      data-survey-focus={displayState}
+      data-survey-focus={isActiveSurvey(survey) ? 'active' : displayState}
       tabIndex={-1}
     >
       <Panel
@@ -327,21 +327,25 @@ function SurveyListCard({
         subtitle={formatSurveyMeta(survey, displayState)}
         action={
           <div className="inline-actions">
+            <Link
+              className={`button ${displayState === 'finished' ? 'button--primary' : 'button--secondary'}`}
+              to={to}
+              aria-label={`${label} – ${survey.title}`}
+            >
+              <Icon size={17} aria-hidden="true" />
+              {label}
+            </Link>
             {publicationAction}
-            <Link
-              className="icon-button"
-              to={routes.editSurvey(survey.id)}
-              aria-label={`Rediger ${survey.title}`}
-            >
-              <Pencil size={18} aria-hidden="true" />
-            </Link>
-            <Link
-              className="icon-button"
-              to={routes.results(survey.id)}
-              aria-label={`Se resultater for ${survey.title}`}
-            >
-              <BarChart3 size={20} aria-hidden="true" />
-            </Link>
+            {!editing ? (
+              <Link
+                className="icon-button"
+                to={routes.editSurvey(survey.id)}
+                aria-label={`Se skjema – ${survey.title}`}
+                title="Se skjema"
+              >
+                <Pencil size={18} aria-hidden="true" />
+              </Link>
+            ) : null}
             <button
               className="icon-button"
               type="button"
@@ -366,12 +370,16 @@ function SurveyListCard({
       >
         <Link
           className="survey-list-card__primary-link"
-          to={primaryRoute}
-          aria-label={primaryActionLabel}
+          to={to}
+          tabIndex={-1}
+          aria-hidden="true"
         />
         <div className="status-row">
+          <span className="status-pill status-pill--meta">
+            {survey.liveOnly ? 'Liveøkt' : 'Spørreundersøkelse'}
+          </span>
           <span className={`status-pill status-pill--${displayState}`}>
-            {survey.liveOnly && displayState === 'active' ? 'Liveøkt' : displayStateLabel[displayState]}
+            {displayStateLabel[displayState]}
             {isLive ? (
               <span
                 className="live-pine-indicator live-pine-indicator--status"
@@ -451,14 +459,7 @@ function toSurveyGroupHeadingId(title: string) {
   return `survey-group-${title.toLowerCase().replaceAll(' ', '-')}`;
 }
 
-type SurveyDisplayState = 'draft' | 'scheduled' | 'active' | 'finished' | 'closed';
-type SurveyFocusTarget = Extract<SurveyDisplayState, 'active' | 'draft'>;
-
-function getPrimarySurveyRoute(survey: SurveySummary) {
-  return survey.status === 'draft' || survey.liveOnly
-    ? routes.editSurvey(survey.id)
-    : routes.results(survey.id);
-}
+type SurveyFocusTarget = 'active' | 'draft';
 
 function getSurveyFocusTarget(search: string): SurveyFocusTarget | null {
   const focus = new URLSearchParams(search).get('focus');
@@ -466,100 +467,31 @@ function getSurveyFocusTarget(search: string): SurveyFocusTarget | null {
   return focus === 'active' || focus === 'draft' ? focus : null;
 }
 
-const statusLabel = {
-  draft: 'Utkast',
-  published: 'Publisert',
-  closed: 'Lukket',
-} satisfies Record<SurveySummary['status'], string>;
-
-const displayStateLabel = {
-  draft: 'Utkast',
-  scheduled: 'Planlagt',
-  active: 'Aktiv',
-  finished: 'Ferdig',
-  closed: 'Lukket',
-} satisfies Record<SurveyDisplayState, string>;
-
 const responseModeLabel = {
   anonymous: 'Anonyme svar',
   identified: 'Identifiserte svar',
 } satisfies Record<SurveySummary['responseMode'], string>;
 
-function getSurveyDisplayState(survey: SurveySummary): SurveyDisplayState {
-  if (survey.status === 'draft') {
-    return 'draft';
+function formatSurveyMeta(survey: SurveySummary, state: SurveyDisplayState) {
+  if (state === 'draft') return 'Under arbeid';
+  if (survey.liveOnly) {
+    const session = survey.latestSession;
+    if (!session) return 'Ingen tilgjengelige gjennomføringer';
+    if (session.status === 'lobby') return 'QR-koden er klar';
+    if (session.status === 'question') return `Startet ${formatSessionDate(session.createdAt)}`;
+    const ended = formatSessionDate(session.endedAt ?? session.createdAt);
+    return session.hasAnswers ? `Siste økt avsluttet ${ended}` : `Siste økt uten svar · ${ended}`;
   }
-
   if (survey.status === 'closed') {
-    return 'closed';
+    return survey.closedAt ? `Stengt av arrangøren ${formatDate(survey.closedAt)}` : 'Stengt av arrangøren';
   }
-
-  const now = Date.now();
-  const endsAt = survey.endsAt ? new Date(survey.endsAt).getTime() : null;
-  const startsAt = survey.startsAt ? new Date(survey.startsAt).getTime() : null;
-
-  if (endsAt !== null && endsAt <= now) {
-    return 'finished';
-  }
-
-  if (startsAt !== null && startsAt > now) {
-    return 'scheduled';
-  }
-
-  return 'active';
+  if (state === 'finished' && survey.endsAt) return `Svarfristen gikk ut ${formatDate(survey.endsAt)}`;
+  if (state === 'scheduled' && survey.startsAt) return `Starter ${formatDate(survey.startsAt)}`;
+  return survey.endsAt ? `Åpent til ${formatDate(survey.endsAt)}` : 'Åpent uten sluttdato';
 }
 
-function formatSurveyMeta(
-  survey: SurveySummary,
-  displayState = getSurveyDisplayState(survey),
-) {
-  if (survey.liveOnly) {
-    return displayState === 'active' ? 'Styres av verten' : `${displayStateLabel[displayState]} · Liveøkt`;
-  }
-
-  if (displayState === 'active') {
-    if (survey.endsAt) {
-      return `Aktiv · slutter ${formatDate(survey.endsAt)}`;
-    }
-
-    if (survey.startsAt) {
-      return `Aktiv · startet ${formatDate(survey.startsAt)}`;
-    }
-
-    return 'Aktiv · uten tidsavgrensning';
-  }
-
-  if (displayState === 'scheduled' && survey.startsAt) {
-    return `Planlagt · starter ${formatDate(survey.startsAt)}`;
-  }
-
-  if (displayState === 'finished' && survey.endsAt) {
-    return `Ferdig · sluttet ${formatDate(survey.endsAt)}`;
-  }
-
-  if (displayState === 'closed') {
-    if (survey.endsAt) {
-      return `Lukket · sluttet ${formatDate(survey.endsAt)}`;
-    }
-
-    return 'Lukket · ikke aktiv';
-  }
-
-  if (survey.startsAt && survey.endsAt) {
-    return `${statusLabel[survey.status]} · ${formatDate(survey.startsAt)}-${formatDate(
-      survey.endsAt,
-    )}`;
-  }
-
-  if (survey.endsAt) {
-    return `${statusLabel[survey.status]} · varer til ${formatDate(survey.endsAt)}`;
-  }
-
-  if (survey.startsAt) {
-    return `${statusLabel[survey.status]} · starter ${formatDate(survey.startsAt)}`;
-  }
-
-  return `${statusLabel[survey.status]} · uten tidsavgrensning`;
+function formatSessionDate(value: string) {
+  return new Intl.DateTimeFormat('nb-NO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
 function formatSurveyWorkspace(

@@ -1,3 +1,5 @@
+import type { LiveSurveySummary } from '../live/liveSurvey';
+
 export type SurveyStatus = 'draft' | 'published' | 'closed';
 
 export type SurveyPublicationAction = 'unpublish' | 'close' | 'reopen';
@@ -19,6 +21,12 @@ export type SurveyRetentionAction = 'delete_response' | 'anonymize_response';
 export type QuestionType = 'multiple_choice' | 'free_text' | 'likert_scale';
 
 export type QuestionScaleVariant = 'buttons' | 'stars' | 'nps';
+
+export const wordCloudModeLabels = {
+  answers: 'Hele svar',
+  words: 'Enkeltord',
+} as const;
+export type WordCloudMode = keyof typeof wordCloudModeLabels;
 
 export const scaleOptOutLabels = {
   dont_know: 'Vet ikke',
@@ -48,6 +56,8 @@ export const questionScaleLimits = {
 } as const;
 
 export type SurveySummary = {
+  latestSession?: LiveSurveySummary;
+  closedAt?: string | null;
   id: string;
   ownerAccountId: string | null;
   workspaceId: string | null;
@@ -161,6 +171,7 @@ export type SurveyQuestion = {
   scaleVariant: QuestionScaleVariant | null;
   scaleOptOut: ScaleOptOut | null;
   sortOrder: number;
+  wordCloudMode: WordCloudMode;
   visualizationType: QuestionVisualizationType;
   visualizationColorMode: QuestionVisualizationColorMode;
   options: SurveyQuestionOption[];
@@ -196,6 +207,7 @@ export type SurveyQuestionFields = {
   scaleMin?: number | null;
   scaleMax?: number | null;
   scaleVariant?: QuestionScaleVariant | null;
+  wordCloudMode?: WordCloudMode;
   scaleOptOut?: ScaleOptOut | null;
   optionLabels: string[];
 };
@@ -212,6 +224,7 @@ export type UpdateSurveyQuestionInput = SurveyQuestionFields & {
 };
 
 export type UpdateQuestionVisualizationInput = {
+  wordCloudMode?: WordCloudMode;
   questionId: string;
   visualizationType: QuestionVisualizationType;
   visualizationColorMode: QuestionVisualizationColorMode;
@@ -297,6 +310,7 @@ export type SurveyQuestionResult = {
 };
 
 export type SurveyResults = SurveySummary & {
+  privacySettings: SurveyPrivacySettings | null;
   sections: SurveySection[];
   responseCount: number;
   lastSubmittedAt: string | null;

@@ -27,7 +27,7 @@ const question: SurveyEditorQuestion = {
   id: 'question', surveyId: 'survey', sectionId: 'section', type: 'multiple_choice',
   updatedAt: '2026-12-01T12:00:00Z', prompt: 'Hva fungerer?', description: 'Velg svar',
   isRequired: true, allowMultiple: true, scaleMin: null, scaleMax: null, scaleVariant: null, scaleOptOut: null,
-  sortOrder: 2, visualizationType: 'pie', visualizationColorMode: 'muted',
+  sortOrder: 2, wordCloudMode: 'answers', visualizationType: 'pie', visualizationColorMode: 'muted',
   options: ['Team', 'Rutiner'].map((label, i) => ({
     id: String(i), label, sortOrder: i, questionId: 'question', value: label.toLowerCase(),
   })),
@@ -106,8 +106,22 @@ it('keeps a scale-to-text edit open and explains when the server lacks the save 
   await user.click(edit.getByText('Lagre endringer'));
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Rediger spørsmål' })).toBeNull());
   expect(rpc).toHaveBeenLastCalledWith('update_survey_question', expect.objectContaining({
-    p_type: 'free_text', p_options: [], p_scale_min: null, p_scale_max: null, p_scale_variant: null,
+    p_type: 'free_text', p_word_cloud_mode: 'answers', p_options: [], p_scale_min: null, p_scale_max: null, p_scale_variant: null,
   }));
+});
+
+it.each([false, true])('edits a saved cloud preference on one question (liveOnly=%s)', async (liveOnly) => {
+  const user = openEditor({ liveOnly, questions: [{
+    ...question, type: 'free_text', wordCloudMode: 'words', allowMultiple: false, options: [],
+  }] });
+  await user.click(await screen.findByRole('button', { name: 'Rediger Hva fungerer?' }));
+  const edit = within(screen.getByRole('form', { name: 'Rediger spørsmål' }));
+  expect(edit.getByRole('button', { name: 'Enkeltord', pressed: true })).toBeTruthy();
+  await user.click(edit.getByRole('button', { name: 'Hele svar' }));
+  await user.click(edit.getByText('Lagre endringer'));
+  await waitFor(() => expect(rpc).toHaveBeenCalledWith('update_survey_question', expect.objectContaining({
+    p_question_id: 'question', p_word_cloud_mode: 'answers',
+  })));
 });
 
 it('still creates a new question in its selected section and clears the form after saving', async () => {
@@ -119,7 +133,7 @@ it('still creates a new question in its selected section and clears the form aft
   await user.click(create.getByText('Lagre spørsmål'));
   expect(addQuestion).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     surveyId: 'survey', sectionId: 'section', type: 'free_text', prompt: 'Hva savner du?',
-    optionLabels: [], scaleVariant: null,
+    optionLabels: [], scaleVariant: null, wordCloudMode: 'answers',
   }));
   expect((create.getByLabelText('Spørsmål') as HTMLInputElement).value).toBe('');
   expect((create.getByLabelText('Seksjon') as HTMLSelectElement).value).toBe('section');
@@ -162,6 +176,7 @@ it.each([
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Rediger spørsmål' })).toBeNull());
   expect(rpc).toHaveBeenCalledExactlyOnceWith('update_survey_question', {
     p_question_id: 'question', p_survey_id: 'survey', p_expected_updated_at: question.updatedAt,
+    ...(type === 'free_text' ? { p_word_cloud_mode: 'answers' } : {}),
     p_type: type, p_prompt: question.prompt, p_description: question.description,
     p_is_required: false, p_allow_multiple: false, p_options: [],
     p_scale_variant: variant, p_scale_min: min, p_scale_max: max, p_scale_opt_out: null,

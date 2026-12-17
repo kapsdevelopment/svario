@@ -1,7 +1,8 @@
-import type { FreeTextWordCloudItem } from './buildFreeTextWordCloud';
+import { wordCloudLines, type FreeTextWordCloudItem } from './buildFreeTextWordCloud';
 import { exportColors } from './exportSurveyResultsShared';
 
 type SvgWordCloudItem = FreeTextWordCloudItem & {
+  lines: ReturnType<typeof wordCloudLines>;
   fontSize: number;
   height: number;
   rotation: number;
@@ -69,7 +70,9 @@ function createFreeTextWordCloudSvg(
           text-anchor="middle"
           transform="translate(${item.x} ${item.y}) rotate(${item.rotation})"
         >
-          <title>${escapeXml(item.word)}: ${item.count}</title>${escapeXml(item.word)}
+          <title>${escapeXml(item.word)}: ${item.count}</title>${item.lines.map((line) =>
+            `<tspan x="0" y="${line.y}" textLength="${line.width}" lengthAdjust="spacingAndGlyphs">${escapeXml(line.text)}</tspan>`,
+          ).join('')}
         </text>`,
     )
     .join('');
@@ -90,7 +93,8 @@ function buildSvgWordCloudLayout(
   items.forEach((item, index) => {
     const fontSize = getSvgWordFontSize(item);
     const rotation = getSvgWordRotation(item, index);
-    const bounds = estimateSvgWordBounds(item.word, fontSize, rotation);
+    const lines = wordCloudLines(item.word, fontSize);
+    const bounds = estimateSvgWordBounds(lines, fontSize, rotation);
     const position = findSvgWordPosition(
       bounds,
       placedItems,
@@ -108,6 +112,7 @@ function buildSvgWordCloudLayout(
       ...item,
       ...bounds,
       ...position,
+      lines,
       fontSize,
       rotation,
     });
@@ -150,12 +155,12 @@ function getSvgWordRotation(item: FreeTextWordCloudItem, index: number) {
 }
 
 function estimateSvgWordBounds(
-  word: string,
+  lines: ReturnType<typeof wordCloudLines>,
   fontSize: number,
   rotation: number,
 ) {
-  const textWidth = Math.max(fontSize * 1.8, word.length * fontSize * 0.58);
-  const textHeight = fontSize * 0.78;
+  const textWidth = Math.max(fontSize * 1.8, ...lines.map((line) => line.width));
+  const textHeight = fontSize * (0.78 + (lines.length - 1) * 1.15);
   const radians = (Math.abs(rotation) * Math.PI) / 180;
   const width =
     Math.cos(radians) * textWidth + Math.sin(radians) * textHeight + 22;

@@ -281,6 +281,66 @@ test('active live rooms must be finished first and their votes count as answers'
   assert.deepEqual(await sessionSummary(), summaryBeforeClose);
   assert.deepEqual(await read(publicationActions(owner, survey.id)), []);
   assert.match((await owner.rpc('reopen_survey', { p_survey_id: survey.id })).error?.message ?? '', /liveøkt/);
+
+  const outsider = await signUp();
+  const latest = (actor) => actor.rpc('latest_live_survey_sessions', { p_survey_ids: [survey.id] });
+  const start = (actor) => actor.rpc('start_live_survey', { p_survey_id: survey.id, p_moderate_text: true });
+  assert.ok((await latest(anonymous)).error);
+  assert.deepEqual(await read(latest(outsider)), []);
+  const [ended] = await read(latest(owner));
+  assert.equal(ended.status, 'closed');
+  assert.ok(ended.endedAt && ended.hasAnswers);
+  assert.equal(state.privacy.retentionDays, 730);
+  // created_at uses transaction time, while purge_at uses the start of the statement.
+  assert.ok(Math.abs(Date.parse(ended.purgeAt) - Date.parse(ended.createdAt) - 730 * 86400000) < 1000);
+  assert.ok((await start(anonymous)).error);
+  assert.ok((await start(outsider)).error);
+  const [id, retry] = await Promise.all([read(start(owner)), read(start(owner))]);
+  assert.notEqual(id, sessionId);
+  assert.equal(retry, id);
+  const [lobby] = await read(latest(owner));
+  assert.equal(lobby.id, id);
+  assert.equal(lobby.status, 'lobby');
+  assert.equal(lobby.hasAnswers, false);
+  const empty = await read(owner.rpc('advance_live_survey', { p_session_id: id, p_step: -1, p_finish: false }));
+  assert.deepEqual(empty.results[0].counts, {});
+  assert.equal((await read(latest(owner)))[0].status, 'question');
+  assert.equal((await read(anonymous.rpc('get_live_survey_status', {
+    p_session_id: sessionId, p_voter_key: voterKey,
+  }))).status, 'closed');
+  assert.ok((await submitOrdinaryResponse(anonymous, survey)).error);
+  await read(owner.rpc('advance_live_survey', { p_session_id: id, p_step: 0, p_finish: true }));
+  assert.deepEqual(await sessionSummary(), summaryBeforeClose);
+  const history = await read(owner.rpc('list_live_survey_sessions', { p_survey_id: survey.id }));
+  assert.equal(history.length, 2);
+  assert.equal(history[0].hasAnswers, false);
+  assert.deepEqual(history[1], ended);
+});
+
+test('new live rooms honor shorter privacy periods and cannot restart closed ordinary surveys', async (t) => {
+  const owner = await signUp();
+  const anonymous = client();
+  const survey = await createSurvey(owner);
+  const args = { p_survey_id: survey.id };
+  t.after(() => read(owner.rpc('delete_survey', args)));
+  await read(owner.rpc('update_survey_privacy_settings', {
+    ...args, p_enabled: true, p_personal_data_expected: false, p_controller_name: 'Demo',
+    p_controller_contact: 'demo@example.com', p_purpose: 'Evaluering', p_legal_basis: 'legitimate_interests',
+    p_legal_basis_note: 'Evaluering av kurs', p_consent_text: null, p_retention_days: 90,
+    p_retention_action: 'delete_response', p_respondent_notice: 'Kort lagringstid', p_retention_change_reason: null,
+  }));
+  await read(owner.rpc('publish_survey', args));
+  const id = await read(owner.rpc('start_live_survey', args));
+  const { privacy } = await read(anonymous.rpc('get_live_survey_status', {
+    p_session_id: id, p_voter_key: randomUUID(),
+  }));
+  assert.equal(privacy.retentionDays, 90);
+  const [round] = await read(owner.rpc('list_live_survey_sessions', args));
+  assert.ok(Math.abs(Date.parse(round.purgeAt) - Date.parse(round.createdAt) - 90 * 86400000) < 1000);
+  await read(owner.rpc('advance_live_survey', { p_session_id: id, p_step: -1, p_finish: true }));
+  await read(submitOrdinaryResponse(anonymous, survey));
+  await read(stopPublication(owner, survey.id, 'close'));
+  assert.ok((await owner.rpc('start_live_survey', args)).error);
 });
 
 function timed(task) {
@@ -529,6 +589,82 @@ test('50 participants move from choice to moderated text to scale, with private 
     assert.deepEqual(await host(), summary);
     t.diagnostic(`50 simultaneous text submissions. Local p95: ${percentile95(votes.map(({ ms }) => ms))} ms.`);
   });
+
+test('cloud modes belong to each question, and only the host can switch the current live cloud', async (t) => {
+  const owner = await signUp();
+  const outsider = await signUp();
+  const anonymous = client();
+  const survey = await createSurvey(owner);
+  const surveyArgs = { p_survey_id: survey.id };
+  t.after(() => read(owner.rpc('delete_survey', surveyArgs)));
+  const [first, second] = await read(owner.from('questions').insert([2, 3].map((sort_order) => ({
+    survey_id: survey.id, sort_order, type: 'free_text', visualization_type: 'word_cloud',
+    prompt: 'Hva synes du ' + sort_order + '?', is_required: false,
+  }))).select('id, prompt, updated_at, word_cloud_mode, sort_order').order('sort_order'));
+  assert.equal(first.word_cloud_mode, 'answers');
+  const edit = {
+    ...surveyArgs, p_question_id: second.id, p_expected_updated_at: second.updated_at,
+    p_type: 'free_text', p_prompt: second.prompt, p_description: null, p_is_required: false,
+    p_allow_multiple: false, p_scale_min: null, p_scale_max: null, p_scale_variant: null,
+    p_scale_opt_out: null, p_options: [], p_word_cloud_mode: 'words',
+  };
+  for (const actor of [anonymous, outsider]) {
+    assert.ok((await actor.rpc('update_survey_question', edit)).error);
+  }
+  await read(owner.rpc('update_survey_question', edit));
+  assert.ok((await owner.rpc('update_survey_question', edit)).error);
+  // Saving from an older client must not reset the display preference.
+  const { p_word_cloud_mode, ...oldEdit } = edit;
+  const current = await read(owner.from('questions').select('updated_at').eq('id', second.id).single());
+  await read(owner.rpc('update_survey_question', { ...oldEdit, p_expected_updated_at: current.updated_at }));
+  const modes = async (id = survey.id) => (await read(owner.from('questions').select('word_cloud_mode, sort_order')
+    .eq('survey_id', id).eq('type', 'free_text').order('sort_order'))).map((q) => q.word_cloud_mode);
+  assert.deepEqual(await modes(), ['answers', 'words']);
+  const repeated = await read(owner.rpc('repeat_survey_once', surveyArgs));
+  t.after(() => read(owner.rpc('delete_survey', { p_survey_id: repeated })));
+  assert.deepEqual(await modes(repeated), ['answers', 'words']);
+
+  await read(owner.rpc('publish_survey', surveyArgs));
+  const session = { p_session_id: await read(owner.rpc('start_live_survey', { ...surveyArgs, p_moderate_text: true })) };
+  const advance = (p_step, p_finish = false) => read(owner.rpc('advance_live_survey', { ...session, p_step, p_finish }));
+  const switchMode = (actor, p_step, p_mode) => actor.rpc('set_live_survey_word_cloud_mode', {
+    ...session, p_step, p_mode,
+  });
+  await advance(-1);
+  assert.ok((await switchMode(owner, 0, 'words')).error);
+  await advance(0);
+  assert.equal((await advance(1)).results[0].question.wordCloudMode, 'answers');
+  await read(anonymous.rpc('submit_live_survey_text', {
+    ...session, p_voter_key: randomUUID(), p_question_id: first.id, p_step: 2, p_text: 'mamma og pappa',
+  }));
+  for (const actor of [anonymous, outsider]) {
+    assert.ok((await switchMode(actor, 2, 'words')).error);
+  }
+  const hidden = await read(switchMode(owner, 2, 'words'));
+  assert.equal(hidden.results[0].pendingCount, 1);
+  assert.deepEqual(hidden.results[0].texts, []);
+  const queue = await read(owner.rpc('get_live_survey_moderation', session));
+  await read(owner.rpc('moderate_live_survey_text', {
+    ...session, p_step: 2, p_answer_id: queue.answers[0].id, p_approve: true,
+  }));
+  const visible = await read(switchMode(owner, 2, 'answers'));
+  assert.deepEqual(visible.results[0].texts, [{ text: 'mamma og pappa' }]);
+  assert.equal((await advance(2)).results[0].question.wordCloudMode, 'words');
+  assert.ok((await switchMode(owner, 2, 'words')).error);
+  await read(switchMode(owner, 3, 'answers'));
+  const closed = await advance(3, true);
+  assert.deepEqual(closed.results.slice(2).map((r) => r.question.wordCloudMode), ['answers', 'answers']);
+  assert.ok((await switchMode(owner, 3, 'words')).error);
+  assert.deepEqual(await modes(), ['answers', 'words']);
+  await read(submitOrdinaryResponse(anonymous, survey));
+  const update = (actor) => actor.from('questions').update({ word_cloud_mode: 'words' })
+    .eq('id', first.id).select('id').single();
+  for (const actor of [anonymous, outsider]) assert.ok((await update(actor)).error);
+  await read(update(owner));
+  assert.deepEqual(await modes(), ['words', 'words']);
+  const saved = await read(owner.rpc('get_live_survey_host', session));
+  assert.equal(saved.results[2].question.wordCloudMode, 'answers');
+});
 
 test('direct text mode supports removal and remembers the first anonymous response', async (t) => {
   const owner = await signUp();

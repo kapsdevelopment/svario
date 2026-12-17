@@ -401,6 +401,69 @@ h2 {
   gap: 16px;
 }
 
+.round-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.round-summary,
+.round-summary > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.round-summary {
+  justify-content: space-between;
+  color: #334940;
+}
+
+.round-summary .status-pill {
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.round-summary > div > span:last-child {
+  color: #596962;
+  font-size: 0.88rem;
+}
+
+.round-summary label {
+  font-weight: 700;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.round-summary select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 840px) {
+  .survey-list-card .panel__header {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .survey-list-card .panel__action {
+    width: 100%;
+  }
+
+  .survey-list-card .panel__action .inline-actions {
+    justify-content: flex-start;
+  }
+
+  .round-actions {
+    justify-content: flex-start;
+  }
+
+  .round-summary label {
+    width: 100%;
+  }
+}
+
 .live-results-status {
   display: flex;
   width: fit-content;
@@ -466,10 +529,6 @@ h2 {
   font-size: 0.82rem;
   padding: 0 11px;
   white-space: nowrap;
-}
-
-.results-publication-action {
-  margin-top: 14px;
 }
 
 .live-results-status[data-state="paused"] .live-results-status__signal {
@@ -702,6 +761,7 @@ h2 {
   justify-content: flex-end;
 }
 
+.survey-list-card--running,
 .survey-list-card--active {
   border-left-color: #2f6f55;
   background:
@@ -710,6 +770,7 @@ h2 {
   box-shadow: 0 18px 42px rgba(47, 111, 85, 0.11);
 }
 
+.survey-list-card--lobby,
 .survey-list-card--scheduled {
   border-left-color: #3f6f7f;
   background:
@@ -813,6 +874,7 @@ h2 {
 
 .table-list__row-meta {
   display: inline-flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   justify-content: flex-end;
@@ -1498,6 +1560,15 @@ select {
   line-height: 1.45;
 }
 
+.confirm-dialog > .checkbox-row {
+  grid-column: 1 / -1;
+}
+
+.confirm-dialog > .checkbox-row label {
+  width: 100%;
+  padding-block: 8px;
+}
+
 .confirm-dialog__field {
   grid-column: 1 / -1;
   display: grid;
@@ -1862,19 +1933,21 @@ select {
   color: #67563b;
 }
 
-.status-pill--scheduled {
-  background: #dce8ea;
-  color: #244e5b;
+.status-pill--scheduled,
+.status-pill--lobby {
+  background: #f7e8d5;
+  color: #83481c;
 }
 
+.status-pill--running,
 .status-pill--active {
   background: #dce7df;
   color: #183a34;
 }
 
 .status-pill--finished {
-  background: #e4e8e5;
-  color: #4f6259;
+  background: #dce8ea;
+  color: #244e5b;
 }
 
 .status-pill--published {
@@ -2216,6 +2289,19 @@ select {
   min-height: 48px;
   field-sizing: content;
   resize: vertical;
+}
+
+.question-form__cloud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.question-form__cloud p {
+  flex-basis: 100%;
+  margin: 0;
+  color: #596962;
 }
 
 .question-form__scale {
@@ -3208,7 +3294,7 @@ select {
   gap: 18px;
 }
 
-.presentation-mode__topbar > div {
+.presentation-mode__topbar > div:first-child {
   display: grid;
   gap: 3px;
 }
@@ -5874,7 +5960,7 @@ select {
   flex-wrap: wrap;
 }
 
-.live-survey-host .presentation-mode__topbar > div {
+.live-survey-host .presentation-mode__topbar > div:first-child {
   margin-right: auto;
   overflow-wrap: anywhere;
 }
@@ -6172,6 +6258,12 @@ select {
   .live-survey-host .presentation-mode__topbar {
     flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .live-survey-host .presentation-mode__topbar:has(.visual-switch) :is(.live-reaction-toggle, .live-moderation-link) {
+    min-height: 42px;
+    padding: 6px 8px;
+    font-size: 0.84rem;
   }
 
   .live-survey-slide .presentation-slide__header {

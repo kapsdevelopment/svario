@@ -20,12 +20,6 @@ export const exportColors = {
   gold: 'c2933a',
 };
 
-export const statusLabel = {
-  closed: 'Lukket',
-  draft: 'Utkast',
-  published: 'Publisert',
-} satisfies Record<SurveyResults['status'], string>;
-
 export function createSurveyResultsExportFileName(
   results: Pick<SurveyResults, 'slug' | 'title'>,
   descriptor: string,
