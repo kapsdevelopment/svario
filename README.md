@@ -186,6 +186,27 @@ address share this limit. The private counter stores an address hash, start
 time and count. A scheduled job runs every ten minutes to remove counters
 older than ten minutes.
 
+## Automatic response retention
+
+The daily worker runs at 03:15 UTC and handles up to 1,000 due responses.
+At 03:45 UTC a separate check reports missing required deadlines and deadlines
+overdue by 30 minutes or more. Inspect both jobs in Supabase Cron. A failed
+`svario-check-response-retention` run records aggregate counts in
+`cron.job_run_details`. It does not send email or undo the worker's changes.
+Review a backlog even when the worker succeeded.
+
+Installing the safeguards never schedules historical responses. For an active
+rule, changing contact details or the retention period leaves previously
+missing deadlines for manual review. In an isolated database, exercise the
+complete workflow with `supabase/tests/response_retention.test.sql`.
+
+For a historical correction, review the original agreement, the affected IDs,
+and the resulting dates first. Only after approval, a database operator can run
+`app_private.restore_response_deadlines` with the survey ID, the exact approved
+response IDs, the expected period and action, and a reason. The function logs
+each change and rejects a stale selection atomically. A past deadline makes the
+response eligible for the next worker run. Live sessions have separate rules.
+
 ## Live survey pilot
 
 Choose **Liveøkt** next to **Nytt skjema** on the dashboard to create an anonymous

@@ -64,6 +64,21 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('keeps retention enabled after receiving answers while allowing a change of period', async () => {
+  const user = openEditor({
+    status: 'published', responseCount: 2,
+    privacySettings: {
+      surveyId: 'survey', enabled: true, personalDataExpected: true,
+      controllerName: null, controllerContact: null, purpose: null, legalBasis: null,
+      legalBasisNote: null, consentText: null, respondentNotice: null, retentionDays: 90,
+      retentionAction: 'delete_response', createdAt: '', updatedAt: '',
+    },
+  });
+  await screen.findByText(/Du kan endre lagringstiden, men ikke slå den av/);
+  await user.selectOptions(screen.getByLabelText(/Samler du inn personopplysninger/), 'none');
+  expect(screen.getByLabelText(/Hvor lenge trenger du svarene/).hasAttribute('disabled')).toBe(false);
+});
+
 it('keeps the old link until renewal is confirmed and then displays the replacement', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const slug = 'fagdag-aaaa1111';

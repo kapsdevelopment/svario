@@ -1249,6 +1249,7 @@ export type Database = {
         | "response_deleted"
         | "response_anonymized"
         | "retention_extended"
+        | "retention_deadline_restored"
       survey_retention_action: "delete_response" | "anonymize_response"
       survey_response_mode: "anonymous" | "identified"
       survey_status: "draft" | "published" | "closed"
@@ -1411,6 +1412,7 @@ export const Constants = {
         "response_deleted",
         "response_anonymized",
         "retention_extended",
+        "retention_deadline_restored",
       ],
       survey_retention_action: ["delete_response", "anonymize_response"],
       survey_response_mode: ["anonymous", "identified"],

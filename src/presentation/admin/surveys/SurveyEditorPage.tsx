@@ -1841,8 +1841,10 @@ function PrivacySettingsPanel({ survey }: { survey: SurveyEditor }) {
   const effectivePersonalDataMode = isIdentified
     ? 'personal_data'
     : personalDataMode;
+  // A form can have an active retention period even without identity fields.
+  const keepRetentionEnabled = Boolean(initialSettings?.enabled && survey.responseCount > 0);
   const settingsEnabled =
-    isIdentified || effectivePersonalDataMode !== 'none';
+    keepRetentionEnabled || isIdentified || effectivePersonalDataMode !== 'none';
   const expectsPersonalData =
     isIdentified || effectivePersonalDataMode !== 'none';
   const isActive = settingsEnabled || expectsPersonalData;
@@ -1984,7 +1986,7 @@ function PrivacySettingsPanel({ survey }: { survey: SurveyEditor }) {
         legalBasisNote,
         consentText,
         retentionDays: parsedRetentionDays,
-        retentionAction: 'delete_response',
+        retentionAction: initialSettings?.retentionAction ?? 'delete_response',
         respondentNotice,
         retentionChangeReason: isExtendingRetention
           ? retentionChangeReason
@@ -2240,7 +2242,10 @@ function PrivacySettingsPanel({ survey }: { survey: SurveyEditor }) {
             <div className="privacy-summary">
               <ShieldCheck size={18} aria-hidden="true" />
               <p>
-                Svar slettes automatisk etter valgt lagringstid.
+                {initialSettings?.retentionAction === 'anonymize_response'
+                  ? 'Svar anonymiseres automatisk etter valgt lagringstid.'
+                  : 'Svar slettes automatisk etter valgt lagringstid.'}
+                {keepRetentionEnabled && ' Du kan endre lagringstiden, men ikke slå den av etter at skjemaet har mottatt svar.'}
               </p>
             </div>
           </div>
