@@ -163,6 +163,29 @@ https://svario.no
 https://svario.no/**
 ```
 
+## Respondent links
+
+Roll out the change in this order to keep existing links and QR codes working.
+
+1. Apply only `20261222224219_add_respondent_link_access.sql`.
+2. Deploy the new web client. Check an existing `#/s/…` link in a fresh browser
+   session and verify it loads via `get_published_survey`.
+3. Apply `20261222224226_restrict_anonymous_survey_reads.sql` to disable direct
+   anonymous reads. Recheck the same link. Older tabs may need a refresh.
+
+New surveys and copies receive a random 128-bit identifier. Existing links keep
+their original identifiers. Anyone with a working link can forward it. **Generer
+ny lenke** invalidates the previous URL and QR codes containing it, including
+submissions from already open forms. It preserves answers and live sessions.
+
+The survey, branding and submission RPCs share a limit of 60 invalid lookups
+per client address in a one-minute window. An address that reaches the limit
+receives HTTP 429 until the window ends. A trusted proxy must supply the client
+address and overwrite untrusted forwarding headers. Clients behind the same
+address share this limit. The private counter stores an address hash, start
+time and count. A scheduled job runs every ten minutes to remove counters
+older than ten minutes.
+
 ## Live survey pilot
 
 Choose **Liveøkt** next to **Nytt skjema** on the dashboard to create an anonymous

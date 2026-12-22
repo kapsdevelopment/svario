@@ -64,7 +64,7 @@ export async function buildSurveyResultsPptx(
 }
 
 export function createSurveyResultsPptxFileName(
-  results: Pick<SurveyResults, 'slug' | 'title'>,
+  results: Pick<SurveyResults, 'title'>,
   generatedAt = new Date(),
 ) {
   return createSurveyResultsExportFileName(
@@ -554,7 +554,7 @@ class PptxReportWriter {
 
   private addMetadataList(currentSlide: Slide) {
     const rows = [
-      ['Skjema', this.results.slug],
+      ['Skjema', this.results.title],
       ['Status', getSurveyStatusLabel(this.results)],
       ['Svarmodus', getResponseModeLabel(this.results.responseMode)],
       ['Generert', formatDateTime(this.generatedAt.toISOString())],

@@ -325,7 +325,6 @@ function ResultsMetaPills({ results }: { results: SurveyResults }) {
             ? `Svarfristen gikk ut ${formatDate(results.endsAt)}`
             : formatSurveyEndDate(results.endsAt)}
       </span>
-      {state !== 'finished' ? <span className="status-pill status-pill--meta">{results.slug}</span> : null}
     </div>
   );
 }

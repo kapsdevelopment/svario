@@ -52,10 +52,10 @@ export function buildSurveyResultsCsv(results: SurveyResults) {
 }
 
 export function createSurveyResultsCsvFileName(
-  results: Pick<SurveyResults, 'slug' | 'title'>,
+  results: Pick<SurveyResults, 'title'>,
   generatedAt = new Date(),
 ) {
-  const fileStem = sanitizeFileNamePart(results.slug || results.title || 'svario');
+  const fileStem = sanitizeFileNamePart(results.title || 'svario');
   return `${fileStem}-responses-${formatDateStamp(generatedAt)}.csv`;
 }
 

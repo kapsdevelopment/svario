@@ -12,6 +12,7 @@ export function useRespondentBranding(slug: string | undefined) {
     enabled: Boolean(normalizedSlug),
     retry: false,
     staleTime: 0,
+    gcTime: 0,
   });
 
   return isError ? null : data;

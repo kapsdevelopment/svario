@@ -85,6 +85,7 @@ export const trustDocuments: TrustDocument[] = [
         title: 'IP-adresser og tekniske logger',
         paragraphs: [
           'Svario lagrer ikke IP-adresse på spørreskjemabesvarelser.',
+          'For å begrense gjentatte forsøk med ugyldige skjemalenker lagrer Svario en hash av IP-adressen, antall feil og et tidspunkt. Disse opplysningene holdes atskilt fra besvarelsene og slettes normalt innen 20 minutter etter siste feil.',
           'Tekniske logger hos hosting-, database- eller sikkerhetsleverandører kan likevel forekomme for drift, sikkerhet og feilretting. Slike logger skal ikke brukes til analyse av respondenter, markedsføring eller salg av data.',
         ],
       },

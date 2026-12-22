@@ -133,10 +133,10 @@ export function buildSurveyResultsPdf(
 }
 
 export function createSurveyResultsPdfFileName(
-  results: Pick<SurveyResults, 'slug' | 'title'>,
+  results: Pick<SurveyResults, 'title'>,
   generatedAt = new Date(),
 ) {
-  const fileStem = sanitizeFileNamePart(results.slug || results.title || 'svario');
+  const fileStem = sanitizeFileNamePart(results.title || 'svario');
   return `${fileStem}-report-${formatDateStamp(generatedAt)}.pdf`;
 }
 
@@ -240,7 +240,7 @@ class PdfReportWriter {
         { header: 'Verdi', width: this.contentWidth - 150 },
       ],
       [
-        ['Skjema', results.slug],
+        ['Skjema', results.title],
         ['Status', getSurveyStatusLabel(results)],
         [
           'Svarmodus',

@@ -158,8 +158,7 @@ do $$
 declare
   answer jsonb;
 begin
-  assert exists (select 1 from public.questions where id = '50000000-0000-0000-0000-000000000001'
-    and scale_opt_out = 'dont_know');
+  assert public.get_published_survey('test-question-edit') #>> '{questions,0,scale_opt_out}' = 'dont_know';
   for answer in select value from jsonb_array_elements('[
     {"scaleOptOut":"not_applicable"},
     {"scaleOptOut":"dont_know","likertValue":0},

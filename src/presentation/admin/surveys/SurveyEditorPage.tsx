@@ -8,6 +8,7 @@ import {
   ListChecks,
   LockKeyhole,
   Pencil,
+  RefreshCw,
   Save,
   Send,
   ShieldCheck,
@@ -38,6 +39,7 @@ import { useAddSurveySection } from '../../../application/surveys/useAddSurveySe
 import { useDeleteSurveyQuestion } from '../../../application/surveys/useDeleteSurveyQuestion';
 import { useDeleteSurveySection } from '../../../application/surveys/useDeleteSurveySection';
 import { usePublishSurvey } from '../../../application/surveys/usePublishSurvey';
+import { useRenewSurveyLink } from '../../../application/surveys/useRenewSurveyLink';
 import { useMoveSurveyQuestion } from '../../../application/surveys/useMoveSurveyQuestion';
 import { useReorderSurveyQuestions } from '../../../application/surveys/useReorderSurveyQuestions';
 import { useSurveyEditor } from '../../../application/surveys/useSurveyEditor';
@@ -301,6 +303,8 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
   const updatePrivacySettings = useUpdateSurveyPrivacySettings(survey.id);
   const updateVisibility = useUpdateSurveyVisibility(survey.id);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
+  const renewLink = useRenewSurveyLink(survey.id);
+  const [linkToRenew, setLinkToRenew] = useState<string | null>(null);
   const [questionToDelete, setQuestionToDelete] =
     useState<SurveyQuestion | null>(null);
   const [sectionToDelete, setSectionToDelete] =
@@ -852,6 +856,22 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
     }
   }
 
+  async function confirmRenewLink() {
+    if (!linkToRenew || renewLink.isPending) return;
+    setPublishMessage(null);
+    setPublishValidationError(null);
+    try {
+      await renewLink.mutateAsync(linkToRenew);
+      setPublishMessage(isFinished
+        ? 'Lenken er byttet. Du kan dele den nye lenken når du åpner skjemaet igjen.'
+        : 'Ny lenke er klar. Den forrige lenken og tilhørende QR-koder er ugyldige.');
+    } catch (error) {
+      setPublishValidationError(getErrorMessage(error, 'Kunne ikke fornye lenken. Oppdater siden og prøv igjen.'));
+    } finally {
+      setLinkToRenew(null);
+    }
+  }
+
   async function handleCopyShareUrl() {
     setPublishValidationError(null);
     setPublishMessage(null);
@@ -1262,7 +1282,6 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                   {displayStateLabel[getSurveyDisplayState(survey)]}
                 </span>
               )}
-              <span>{survey.slug}</span>
             </div>
             <button
               className="button button--secondary"
@@ -1564,7 +1583,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                 ) : null}
               </div>
 
-              {isPublished && !isFinished ? (
+              {isPublished && !isFinished && !renewLink.isPending ? (
                 <div className="share-link-row">
                   <input
                     aria-label="Delbar respondentlenke"
@@ -1589,6 +1608,8 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                     <ExternalLink size={18} aria-hidden="true" />
                   </a>
                 </div>
+              ) : renewLink.isPending ? (
+                <p role="status">Genererer ny lenke …</p>
               ) : isDraft ? (
                 <div className="form-actions">
                   <button
@@ -1599,6 +1620,18 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                   >
                     <Send size={18} aria-hidden="true" />
                     {publishSurvey.isPending ? 'Publiserer...' : 'Publiser skjema'}
+                  </button>
+                </div>
+              ) : null}
+              {canEditSurvey && !isDraft && !renewLink.isPending ? (
+                <div className="form-actions">
+                  <button
+                    className="button button--secondary"
+                    type="button"
+                    onClick={() => setLinkToRenew(survey.slug)}
+                  >
+                    <RefreshCw size={16} aria-hidden="true" />
+                    Generer ny lenke
                   </button>
                 </div>
               ) : null}
@@ -1627,7 +1660,7 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
                 {getErrorMessage(publishSurvey.error)}
               </div>
             ) : null}
-            {publishMessage && isPublished ? (
+            {publishMessage && !isDraft ? (
               <div className="form-alert form-alert--success" role="status">
                 {publishMessage}
               </div>
@@ -1639,6 +1672,19 @@ function SurveyEditorContent({ survey }: { survey: SurveyEditor }) {
           ) : null}
         </>
       )}
+
+      <ConfirmDialog
+        open={linkToRenew !== null}
+        title="Erstatte respondentlenken?"
+        description={isFinished
+          ? 'Den gamle lenken og tilhørende QR-koder blir ugyldige, også hvis du åpner skjemaet igjen. Lagrede svar og QR-koder for liveøkter beholdes.'
+          : 'Den gamle lenken slutter å virke med én gang. Det gjelder også QR-koder som bruker den. Del den nye lenken med deltakerne. Lagrede svar og QR-koder for liveøkter beholdes.'}
+        confirmLabel="Generer ny lenke"
+        variant="danger"
+        isPending={renewLink.isPending}
+        onCancel={() => setLinkToRenew(null)}
+        onConfirm={confirmRenewLink}
+      />
 
       <ConfirmDialog
         open={publishDialogOpen}

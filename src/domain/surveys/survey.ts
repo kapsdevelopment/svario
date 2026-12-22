@@ -189,7 +189,10 @@ export type SurveyEditor = SurveySummary & {
 export type PublishedSurvey = Omit<SurveySummary, 'createdAt' | 'updatedAt' | 'liveOnly'> & {
   sections: SurveySection[];
   questions: SurveyQuestion[];
-  privacySettings: SurveyPrivacySettings | null;
+  privacySettings: Pick<SurveyPrivacySettings,
+    'enabled' | 'controllerName' | 'controllerContact' | 'purpose' | 'legalBasis'
+    | 'consentText' | 'retentionDays' | 'respondentNotice'
+  > | null;
 };
 
 export type AddSurveySectionInput = {

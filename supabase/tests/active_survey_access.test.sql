@@ -48,8 +48,8 @@ insert into public.question_options (id, question_id, label, sort_order) values
   ('60000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000001', 'No', 1);
 
 set local role anon;
-select results_eq($$select slug from public.surveys where slug like 'access-%'$$,
-  $$values ('access-shared'::text)$$, 'A respondent sees only the open questionnaire');
+select is(public.get_published_survey('access-shared')->>'slug', 'access-shared',
+  'A respondent can open the shared questionnaire by link');
 select lives_ok($$select public.submit_survey_response('access-shared',
   '[{"questionId":"50000000-0000-4000-8000-000000000001","optionIds":["60000000-0000-4000-8000-000000000001"]}]')$$,
   'A respondent can submit an answer');

@@ -88,7 +88,7 @@ export async function buildSurveyResultsDocx(
 }
 
 export function createSurveyResultsDocxFileName(
-  results: Pick<SurveyResults, 'slug' | 'title'>,
+  results: Pick<SurveyResults, 'title'>,
   generatedAt = new Date(),
 ) {
   return createSurveyResultsExportFileName(results, 'report', 'docx', generatedAt);
@@ -182,7 +182,7 @@ class DocxReportWriter {
       createTable(
         ['Felt', 'Verdi'],
         [
-          ['Skjema', this.results.slug],
+          ['Skjema', this.results.title],
           ['Status', getSurveyStatusLabel(this.results)],
           ['Svarmodus', getResponseModeLabel(this.results.responseMode)],
           ['Opprettet', formatDateTime(this.results.createdAt)],

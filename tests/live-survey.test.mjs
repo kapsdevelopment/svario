@@ -55,6 +55,33 @@ async function createSurvey(owner, draftOptions = {}, scaleOptions = {}) {
   return { ...survey, questions: [choice, scale] };
 }
 
+test('respondent links survive publication and change only through confirmed renewal', async (t) => {
+  const owner = await signUp();
+  const anonymous = client();
+  const survey = await createSurvey(owner, { p_slug: 'old-client-value' });
+  t.after(() => read(owner.rpc('delete_survey', { p_survey_id: survey.id })));
+  assert.match(survey.slug, /^[a-f0-9]{32}$/);
+  const lookup = (slug) => read(anonymous.rpc('get_published_survey', { p_slug: slug }));
+  assert.equal(await lookup(survey.slug), null);
+  await read(owner.rpc('publish_survey', { p_survey_id: survey.id }));
+  const original = await lookup(survey.slug);
+  assert.equal(original.questions[0].options[0].label, 'Ja');
+  assert.equal(original.questions[1].scale_variant, 'buttons');
+  assert.equal('owner_account_id' in original, false);
+  assert.equal((await anonymous.from('surveys').select('slug')).error?.code, '42501');
+  await read(submitOrdinaryResponse(anonymous, survey));
+  const renew = () => owner.rpc('renew_survey_link', { p_survey_id: survey.id, p_expected_slug: survey.slug });
+  const results = await Promise.all([renew(), renew()]);
+  assert.equal(results.filter((r) => r.error).length, 1);
+  const slug = results.find((r) => !r.error).data;
+  assert.notEqual(slug, survey.slug);
+  assert.equal(await lookup(survey.slug), null);
+  assert.equal((await submitOrdinaryResponse(anonymous, survey)).status, 410);
+  assert.equal((await lookup(slug)).id, survey.id);
+  await read(submitOrdinaryResponse(anonymous, { ...survey, slug }));
+  assert.equal((await read(owner.from('survey_responses').select('id').eq('survey_id', survey.id))).length, 2);
+});
+
 test('a live-only draft starts directly in the lobby and stays closed to ordinary responses', async (t) => {
   const owner = await signUp();
   const outsider = await signUp();
@@ -78,9 +105,9 @@ test('a live-only draft starts directly in the lobby and stays closed to ordinar
   assert.equal(await read(start(owner)), sessionId);
   const ownerState = await read(owner.from('surveys').select('live_only,status').eq('id', survey.id).single());
   assert.deepEqual(ownerState, { live_only: true, status: 'published' });
-  const ordinaryForm = () => read(anonymous.from('surveys').select('id').eq('id', survey.id));
-  assert.deepEqual(await ordinaryForm(), []);
-  assert.deepEqual(await read(anonymous.from('questions').select('id').eq('survey_id', survey.id)), []);
+  const ordinaryForm = () => read(anonymous.rpc('get_published_survey', { p_slug: survey.slug }));
+  assert.equal(await ordinaryForm(), null);
+  assert.equal((await anonymous.from('questions').select('id')).error?.code, '42501');
   const ordinaryAnswer = await anonymous.rpc('submit_survey_response', {
     p_survey_slug: survey.slug,
     p_answers: [
@@ -88,7 +115,7 @@ test('a live-only draft starts directly in the lobby and stays closed to ordinar
       { questionId: survey.questions[1].id, likertValue: 3 },
     ],
   });
-  assert.match(ordinaryAnswer.error?.message ?? '', /not available|not found|ikke åpent/i);
+  assert.equal(ordinaryAnswer.status, 410);
 
   const voterKey = randomUUID();
   const participant = () => read(anonymous.rpc('get_live_survey_status', {
@@ -99,7 +126,7 @@ test('a live-only draft starts directly in the lobby and stays closed to ordinar
   assert.equal((await participant()).status, 'question');
   await read(owner.rpc('advance_live_survey', { p_session_id: sessionId, p_step: 0, p_finish: true }));
   assert.equal((await participant()).status, 'closed');
-  assert.deepEqual(await ordinaryForm(), []);
+  assert.equal(await ordinaryForm(), null);
 
   const copyId = await read(owner.rpc('repeat_survey_once', { p_survey_id: survey.id }));
   t.after(() => read(owner.rpc('delete_survey', { p_survey_id: copyId })));
@@ -135,11 +162,11 @@ test('only managers can withdraw unanswered surveys or close answered surveys', 
   const survey = await createSurvey(owner);
   t.after(() => read(owner.rpc('delete_survey', { p_survey_id: survey.id })));
   const publish = () => read(owner.rpc('publish_survey', { p_survey_id: survey.id }));
-  const respondentLink = () => read(anonymous.from('surveys').select('slug').eq('slug', survey.slug));
+  const respondentLink = () => read(anonymous.rpc('get_published_survey', { p_slug: survey.slug }));
   const available = () => read(publicationActions(owner, survey.id));
 
   await publish();
-  assert.deepEqual(await respondentLink(), [{ slug: survey.slug }]);
+  assert.equal((await respondentLink()).slug, survey.slug);
   assert.deepEqual(await available(), [{ survey_id: survey.id, action: 'unpublish' }]);
   assert.deepEqual(await read(publicationActions(outsider, survey.id)), []);
   assert.ok((await publicationActions(anonymous, survey.id)).error);
@@ -153,14 +180,14 @@ test('only managers can withdraw unanswered surveys or close answered surveys', 
   assert.equal(draft.published_at, null);
   assert.equal(draft.slug, survey.slug);
   assert.deepEqual(await available(), []);
-  assert.deepEqual(await respondentLink(), []);
-  assert.ok((await submitOrdinaryResponse(anonymous, survey)).error);
+  assert.equal(await respondentLink(), null);
+  assert.equal((await submitOrdinaryResponse(anonymous, survey)).status, 410);
   await read(owner.from('surveys').update({ title: 'Redigert utkast' }).eq('id', survey.id));
 
   const publishedAgain = await publish();
   assert.equal(publishedAgain.slug, survey.slug);
   assert.equal(publishedAgain.title, 'Redigert utkast');
-  assert.deepEqual(await respondentLink(), [{ slug: survey.slug }]);
+  assert.equal((await respondentLink()).slug, survey.slug);
 
   const responseId = await read(submitOrdinaryResponse(anonymous, survey));
   assert.deepEqual(await available(), [{ survey_id: survey.id, action: 'close' }]);
@@ -171,8 +198,8 @@ test('only managers can withdraw unanswered surveys or close answered surveys', 
   assert.ok(closed.closed_at);
   assert.equal(closed.published_at, publishedAgain.published_at);
   assert.equal(closed.slug, survey.slug);
-  assert.deepEqual(await respondentLink(), []);
-  assert.ok((await submitOrdinaryResponse(anonymous, survey)).error);
+  assert.equal(await respondentLink(), null);
+  assert.equal((await submitOrdinaryResponse(anonymous, survey)).status, 410);
   assert.deepEqual(await read(owner.from('survey_responses').select('id').eq('survey_id', survey.id)),
     [{ id: responseId }]);
   assert.equal((await read(owner.from('answers').select('id').eq('response_id', responseId))).length, 2);
@@ -195,7 +222,7 @@ test('a first response racing with withdrawal can never be saved for a draft', a
     ]);
     if (!withdraw.error) {
       assert.equal(state.status, 'draft');
-      assert.match(submit.error?.message ?? '', /not available for responses/);
+      assert.equal(submit.status, 410);
       assert.equal(responses.length, 0);
     } else {
       assert.equal(state.status, 'published');
@@ -217,13 +244,13 @@ test('a manager can reopen a closed survey on the same link with the original an
   const reopen = (actor) => actor.rpc('reopen_survey', { p_survey_id: survey.id });
   const setSchedule = (changes) => read(owner.from('surveys').update(changes).eq('id', survey.id));
   const listResponses = () => read(owner.from('survey_responses').select('id').eq('survey_id', survey.id));
-  const publicLink = () => read(anonymous.from('surveys').select('slug').eq('slug', survey.slug));
+  const publicLink = () => read(anonymous.rpc('get_published_survey', { p_slug: survey.slug }));
 
   assert.ok((await reopen(owner)).error);
   const published = await read(owner.rpc('publish_survey', { p_survey_id: survey.id }));
   const originalResponse = await read(submitOrdinaryResponse(anonymous, survey));
   await read(stopPublication(owner, survey.id, 'close'));
-  assert.deepEqual(await publicLink(), []);
+  assert.equal(await publicLink(), null);
   assert.deepEqual(await read(publicationActions(owner, survey.id)), [{ survey_id: survey.id, action: 'reopen' }]);
   assert.deepEqual(await read(publicationActions(outsider, survey.id)), []);
   assert.ok((await reopen(outsider)).error);
@@ -233,7 +260,7 @@ test('a manager can reopen a closed survey on the same link with the original an
   assert.match((await reopen(owner)).error?.message ?? '', /Sluttdatoen har passert/);
   await setSchedule({ starts_at: new Date(Date.now() + 3600_000).toISOString(), ends_at: endsAt });
   assert.match((await reopen(owner)).error?.message ?? '', /Startdatoen ligger frem i tid/);
-  assert.deepEqual(await publicLink(), []);
+  assert.equal(await publicLink(), null);
   await setSchedule({ starts_at: startsAt });
 
   const reopened = await read(reopen(owner));
@@ -245,7 +272,7 @@ test('a manager can reopen a closed survey on the same link with the original an
   assert.equal(reopened.ends_at, published.ends_at);
   assert.deepEqual(await listResponses(), [{ id: originalResponse }]);
   assert.equal((await read(owner.from('answers').select('id').eq('response_id', originalResponse))).length, 2);
-  assert.deepEqual(await publicLink(), [{ slug: survey.slug }]);
+  assert.equal((await publicLink()).slug, survey.slug);
   const newResponse = await read(submitOrdinaryResponse(anonymous, survey));
   assert.deepEqual(new Set((await listResponses()).map(({ id }) => id)), new Set([originalResponse, newResponse]));
   assert.deepEqual(await read(publicationActions(owner, survey.id)), [{ survey_id: survey.id, action: 'close' }]);
@@ -308,7 +335,7 @@ test('active live rooms must be finished first and their votes count as answers'
   assert.equal((await read(anonymous.rpc('get_live_survey_status', {
     p_session_id: sessionId, p_voter_key: voterKey,
   }))).status, 'closed');
-  assert.ok((await submitOrdinaryResponse(anonymous, survey)).error);
+  assert.equal((await submitOrdinaryResponse(anonymous, survey)).status, 410);
   await read(owner.rpc('advance_live_survey', { p_session_id: id, p_step: 0, p_finish: true }));
   assert.deepEqual(await sessionSummary(), summaryBeforeClose);
   const history = await read(owner.rpc('list_live_survey_sessions', { p_survey_id: survey.id }));

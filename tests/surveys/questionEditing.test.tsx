@@ -64,6 +64,51 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('keeps the old link until renewal is confirmed and then displays the replacement', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const slug = 'fagdag-aaaa1111';
+  const next = '0123456789abcdef0123456789abcdef';
+  const user = openEditor({ status: 'published', slug }, client);
+  const oldLink = await screen.findByLabelText('Delbar respondentlenke');
+  expect(oldLink.getAttribute('value')).toContain('#/s/' + slug);
+  const renew = screen.getByRole('button', { name: 'Generer ny lenke' });
+  await user.click(renew);
+  expect(screen.getByRole('dialog').textContent).toContain('QR-koder');
+  await user.click(screen.getByRole('button', { name: 'Avbryt' }));
+  expect(rpc.mock.calls.some(([name]) => name === 'renew_survey_link')).toBe(false);
+
+  client.setQueryData(['surveys', 'published', slug], { id: 'survey' });
+  client.setQueryData(['respondentBranding', slug], { displayName: 'Test' });
+  rpc.mockImplementation(async (name) => {
+    if (name !== 'renew_survey_link') return { data: [], error: null };
+    getEditor.mockResolvedValue({ ...client.getQueryData<SurveyEditor>(['surveys','editor','survey']), slug: next });
+    return { data: next, error: null };
+  });
+  await user.click(renew);
+  await user.click(within(screen.getByRole('dialog')).getByText('Generer ny lenke'));
+  await screen.findByText(/Ny lenke er klar/);
+  expect(rpc).toHaveBeenCalledWith('renew_survey_link', { p_survey_id: 'survey', p_expected_slug: slug });
+  expect(screen.getByLabelText('Delbar respondentlenke').getAttribute('value')).toContain('#/s/' + next);
+  expect(client.getQueryData(['surveys', 'published', slug])).toBeUndefined();
+  expect(client.getQueryData(['respondentBranding', slug])).toBeUndefined();
+});
+
+it('can retire an old link without reopening a closed survey', async () => {
+  const user = openEditor({ status: 'closed', responseCount: 2 });
+  await user.click(await screen.findByRole('button', { name: 'Generer ny lenke' }));
+  expect(screen.getByRole('dialog').textContent).toContain('også hvis du åpner skjemaet igjen');
+  rpc.mockResolvedValueOnce({ data: '0123456789abcdef0123456789abcdef', error: null });
+  await user.click(within(screen.getByRole('dialog')).getByText('Generer ny lenke'));
+  await screen.findByText(/Du kan dele den nye lenken når du åpner skjemaet igjen/);
+  expect(screen.queryByLabelText('Delbar respondentlenke')).toBeNull();
+});
+
+it('does not offer link renewal to read-only members', async () => {
+  openEditor({ status: 'published', ownerAccountId: 'someone-else', workspaceId: 'team', visibility: 'workspace' });
+  await screen.findByLabelText('Delbar respondentlenke');
+  expect(screen.queryByRole('button', { name: 'Generer ny lenke' })).toBeNull();
+});
+
 it('waits for the current room before linking to moderation when returning to the editor', async () => {
   const client = new QueryClient();
   const previous = { id: 'first', status: 'question', moderateText: true };

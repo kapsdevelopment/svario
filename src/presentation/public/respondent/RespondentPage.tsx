@@ -25,9 +25,9 @@ import { SurveyScaleInput } from './SurveyScaleInput';
 
 export function RespondentPage() {
   const { slug } = useParams();
-  const { data: survey, error, isError, isLoading } = usePublishedSurvey(slug);
-  const branding = useRespondentBranding(isCustomerBuild ? undefined : slug);
-  const visibleBranding = survey && !isError ? branding : null;
+  const { data: survey, error, isLoadingError, isLoading } = usePublishedSurvey(slug);
+  const branding = useRespondentBranding(isCustomerBuild ? undefined : survey?.slug);
+  const visibleBranding = survey ? branding : null;
 
   if (!slug) {
     return (
@@ -48,18 +48,17 @@ export function RespondentPage() {
           <Panel title="Laster skjema" subtitle="Henter spørsmålene." />
         ) : null}
 
-        {isError ? (
-          <Panel title="Skjemaet er ikke tilgjengelig" subtitle={slug}>
+        {isLoadingError || survey === null ? (
+          <Panel title="Skjemaet er ikke tilgjengelig">
             <div className="form-alert form-alert--error" role="alert">
-              {getUserFacingErrorMessage(
-                error,
-                'Lenken finnes ikke, eller skjemaet er ikke åpent for svar.',
-              )}
+              {survey === null
+                ? 'Lenken er ugyldig, eller skjemaet er ikke åpent for svar. Be avsenderen om riktig lenke.'
+                : getUserFacingErrorMessage(error, 'Kunne ikke hente skjemaet. Prøv igjen senere.')}
             </div>
           </Panel>
         ) : null}
 
-        {survey ? <PublishedSurveyForm key={survey.id} survey={survey} branding={visibleBranding} /> : null}
+        {survey ? <PublishedSurveyForm key={survey.slug} survey={survey} branding={visibleBranding} /> : null}
         {visibleBranding ? <RespondentBrandingCredit /> : null}
         </CustomerSurface>
       </div>

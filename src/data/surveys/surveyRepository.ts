@@ -215,7 +215,6 @@ export async function createSurveyDraft(
     p_visibility: input.visibility,
     p_title: title,
     p_description: normalizeOptionalText(input.description),
-    p_slug: createSurveySlug(title),
     p_response_mode: input.responseMode,
     p_live_only: input.liveOnly,
     p_starts_at: input.startsAt,
@@ -414,48 +413,32 @@ export async function updateSurveyPrivacySettings(
   return mapSurveyPrivacySettings(data);
 }
 
+type PublishedSurveyRow = Pick<SurveyRow,
+  'id' | 'title' | 'description' | 'slug' | 'status' | 'response_mode'
+  | 'starts_at' | 'ends_at' | 'published_at'
+> & {
+  sections: SectionRow[];
+  questions: (QuestionRow & { options: QuestionOptionRow[] })[];
+  privacy: PublishedSurvey['privacySettings'];
+};
+
+function checkRespondentLinkError(error: { code: string } | null) {
+  if (error?.code === 'PT429') {
+    throw new Error('For mange lenkeforsøk. Prøv igjen om ett minutt.');
+  }
+  if (error) throw error;
+}
+
 export async function getPublishedSurveyBySlug(
   slug: string,
-): Promise<PublishedSurvey> {
-  const client = requirePublicSurveyClient();
-  const normalizedSlug = slug.trim().toLocaleLowerCase('nb-NO');
+): Promise<PublishedSurvey | null> {
+  const { data, error } = await requirePublicSurveyClient().rpc('get_published_survey', {
+    p_slug: slug.trim().toLowerCase(),
+  });
+  checkRespondentLinkError(error);
+  if (!data) return null;
 
-  const { data: survey, error: surveyError } = await client
-    .from('surveys')
-    .select(
-      'id, title, description, slug, status, response_mode, starts_at, ends_at, published_at',
-    )
-    .eq('slug', normalizedSlug)
-    .single();
-
-  if (surveyError) {
-    throw surveyError;
-  }
-
-  const { data: sections, error: sectionsError } = await client
-    .from('survey_sections')
-    .select(sectionSelect)
-    .eq('survey_id', survey.id)
-    .order('sort_order', { ascending: true });
-
-  if (sectionsError) {
-    throw sectionsError;
-  }
-
-  const { data: questions, error: questionsError } = await client
-    .from('questions')
-    .select(questionSelect)
-    .eq('survey_id', survey.id)
-    .order('sort_order', { ascending: true });
-
-  if (questionsError) {
-    throw questionsError;
-  }
-
-  const questionIds = (questions ?? []).map((question) => question.id);
-  const options = await listQuestionOptions(questionIds, client);
-  const privacySettings = await getSurveyPrivacySettings(survey.id, client);
-
+  const survey = data as PublishedSurveyRow;
   return {
     id: survey.id,
     ownerAccountId: null,
@@ -470,19 +453,29 @@ export async function getPublishedSurveyBySlug(
     startsAt: survey.starts_at,
     endsAt: survey.ends_at,
     publishedAt: survey.published_at,
-    sections: (sections ?? []).map(mapSection),
-    questions: (questions ?? []).map((question) =>
-      mapQuestion(question, options.get(question.id) ?? []),
+    sections: survey.sections.map(mapSection),
+    questions: survey.questions.map((question) =>
+      mapQuestion(question, question.options.map(mapQuestionOption)),
     ),
-    privacySettings,
+    privacySettings: survey.privacy,
   };
+}
+
+export async function renewSurveyLink(surveyId: string, expectedSlug: string): Promise<string> {
+  const { data, error } = await requireSurveyClient().rpc('renew_survey_link', {
+    p_survey_id: surveyId,
+    p_expected_slug: expectedSlug,
+  });
+  if (error) throw error;
+  if (!data) throw new Error('Kunne ikke fornye lenken.');
+  return data;
 }
 
 export async function submitSurveyResponse(
   input: SubmitSurveyResponseInput,
 ): Promise<string> {
   const client = requirePublicSurveyClient();
-  const { data, error } = await client.rpc('submit_survey_response', {
+  const { data, error, status } = await client.rpc('submit_survey_response', {
     p_survey_slug: input.surveySlug,
     p_answers: input.answers.map((answer) => ({
       questionId: answer.questionId,
@@ -497,10 +490,11 @@ export async function submitSurveyResponse(
     p_privacy_consent_given: input.privacyConsentGiven ?? false,
   });
 
-  if (error) {
-    throw error;
+  if (status === 410) {
+    throw new Error('Lenken er ikke lenger gyldig. Be avsenderen om en ny lenke.');
   }
-
+  checkRespondentLinkError(error);
+  if (!data) throw new Error('Kunne ikke sende inn svaret.');
   return data;
 }
 
@@ -757,10 +751,8 @@ export async function updateQuestionVisualization(
   }
 }
 
-async function getSurveyPrivacySettings(
-  surveyId: string,
-  client = requireSurveyClient(),
-): Promise<SurveyPrivacySettings | null> {
+async function getSurveyPrivacySettings(surveyId: string): Promise<SurveyPrivacySettings | null> {
+  const client = requireSurveyClient();
   const { data, error } = await client
     .from('survey_privacy_settings')
     .select(surveyPrivacySettingsSelect)
@@ -940,10 +932,8 @@ function mapQuestionOption(row: QuestionOptionRow): SurveyQuestionOption {
   };
 }
 
-async function listQuestionOptions(
-  questionIds: string[],
-  client = requireSurveyClient(),
-) {
+async function listQuestionOptions(questionIds: string[]) {
+  const client = requireSurveyClient();
   if (questionIds.length === 0) {
     return new Map<string, SurveyQuestionOption[]>();
   }
@@ -1335,23 +1325,6 @@ function normalizeOptionLabels(values: string[]) {
     .filter((value, index, allValues) => value.length > 0 && allValues.indexOf(value) === index);
 }
 
-function createSurveySlug(title: string) {
-  const slugBase = title
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('nb-NO')
-    .replace(/æ/g, 'ae')
-    .replace(/ø/g, 'o')
-    .replace(/å/g, 'a')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64)
-    .replace(/-+$/g, '');
-
-  const safeBase = slugBase.length >= 3 ? slugBase : 'skjema';
-  return `${safeBase}-${randomSuffix()}`;
-}
-
 function createOptionValue(label: string) {
   return label
     .normalize('NFKD')
@@ -1364,14 +1337,6 @@ function createOptionValue(label: string) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
     .replace(/-+$/g, '');
-}
-
-function randomSuffix() {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID().slice(0, 8);
-  }
-
-  return Math.random().toString(36).slice(2, 10);
 }
 
 function requireSurveyClient() {

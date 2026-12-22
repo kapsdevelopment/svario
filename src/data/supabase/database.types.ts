@@ -944,6 +944,11 @@ export type Database = {
       ensure_account_initialized_v2: { Args: never; Returns: string }
       ensure_domain_account: { Args: never; Returns: string }
       ensure_user: { Args: never; Returns: string }
+      get_published_survey: { Args: { p_slug: string }; Returns: Json }
+      renew_survey_link: {
+        Args: { p_survey_id: string; p_expected_slug: string }
+        Returns: string
+      }
       get_survey_respondent_branding: {
         Args: { p_slug: string }
         Returns: {

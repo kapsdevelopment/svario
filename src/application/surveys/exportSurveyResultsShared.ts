@@ -21,12 +21,12 @@ export const exportColors = {
 };
 
 export function createSurveyResultsExportFileName(
-  results: Pick<SurveyResults, 'slug' | 'title'>,
+  results: Pick<SurveyResults, 'title'>,
   descriptor: string,
   extension: string,
   generatedAt = new Date(),
 ) {
-  const fileStem = sanitizeFileNamePart(results.slug || results.title || 'svario');
+  const fileStem = sanitizeFileNamePart(results.title || 'svario');
   return `${fileStem}-${descriptor}-${formatDateStamp(generatedAt)}.${extension}`;
 }
 

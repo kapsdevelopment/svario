@@ -16,6 +16,7 @@ export function usePublishedSurvey(slug: string | undefined) {
       return getPublishedSurveyBySlug(slug);
     },
     enabled: Boolean(slug),
+    gcTime: 0,
     retry: false,
   });
 }
