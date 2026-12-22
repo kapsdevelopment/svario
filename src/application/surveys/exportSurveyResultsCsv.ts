@@ -45,7 +45,10 @@ export function buildSurveyResultsCsv(results: SurveyResults) {
     return row;
   });
 
-  return unparse({ fields, data: rows });
+  return unparse({ fields, data: rows }, {
+    // Cover leading whitespace, multiline cells and full-width formula prefixes.
+    escapeFormulae: /^\s*[=+\-@\t\r\n＝＋－＠]/,
+  });
 }
 
 export function createSurveyResultsCsvFileName(
