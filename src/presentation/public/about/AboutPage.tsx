@@ -18,6 +18,7 @@ import {
 import { Link, useLocation } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
+import { GetStartedLink } from '../shared/GetStartedLink';
 import { WebsiteFooter } from '../shared/WebsiteFooter';
 
 const purposeItems = [
@@ -187,15 +188,11 @@ export function AboutPage() {
           <p className="eyebrow">Om Svario</p>
           <h1 id="about-title">Et roligere spørreskjemaverktøy for praktisk innsikt</h1>
           <p>
-            Svario er laget for å gjøre det enkelt å lage spørreskjemaer,
-            samle inn svar og forstå resultatene uten at verktøyet blir større
-            enn oppgaven.
+            Svario er et gratis verktøy for å lage spørreskjemaer, samle inn
+            svar og forstå resultatene.
           </p>
           <div className="marketing-hero__actions">
-            <Link className="button button--primary" to={routes.login}>
-              Kom i gang
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
+            <GetStartedLink />
             <button
               className="button button--secondary"
               onClick={() => scrollToSection('contact')}

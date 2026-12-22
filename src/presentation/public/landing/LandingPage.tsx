@@ -12,6 +12,7 @@ import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
 import { BrandingTeaser } from '../shared/BrandingDemo';
+import { GetStartedLink } from '../shared/GetStartedLink';
 import { LiveSessionDemo } from '../shared/LiveSessionDemo';
 import { WebsiteFooter } from '../shared/WebsiteFooter';
 
@@ -74,10 +75,7 @@ export function LandingPage() {
             svar, forstå resultatene og behandle persondata på en trygg måte.
           </p>
           <div className="marketing-hero__actions">
-            <Link className="button button--primary" to={routes.login}>
-              Kom i gang
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
+            <GetStartedLink />
             <Link className="button button--secondary" to={routes.demo}>
               Se Svario i bruk
             </Link>

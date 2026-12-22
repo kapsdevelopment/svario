@@ -1,9 +1,10 @@
-import { ArrowRight, BarChart3, ClipboardList, Presentation, Users } from 'lucide-react';
+import { BarChart3, ClipboardList, Presentation, Users } from 'lucide-react';
 import type { SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
 import { BrandingDemo, brandingDemoPath } from '../shared/BrandingDemo';
+import { GetStartedLink } from '../shared/GetStartedLink';
 import { LiveSessionDemo } from '../shared/LiveSessionDemo';
 import { WebsiteFooter } from '../shared/WebsiteFooter';
 
@@ -67,15 +68,12 @@ export function DemoPage() {
           <p className="eyebrow">Produktdemo</p>
           <h1 id="demo-title">Se Svario i bruk</h1>
           <p>
-            Fire filmer viser hvordan du holder en liveøkt, lager et skjema,
-            samler inn svar og leser resultatene. Du kan også{' '}
-            <Link to={brandingDemoPath}>prøve et profilert skjema</Link>.
+            Du kan lage spørreskjemaer og holde liveøkter gratis i Svario.
+            Se hvordan det fungerer i fire korte filmer, eller{' '}
+            <Link to={brandingDemoPath}>prøv et profilert skjema</Link>.
           </p>
           <div className="marketing-hero__actions">
-            <Link className="button button--primary" to={routes.login}>
-              Kom i gang
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
+            <GetStartedLink />
             <Link className="button button--secondary" to={routes.home}>
               Til forsiden
             </Link>
@@ -151,10 +149,7 @@ export function DemoPage() {
           <p className="eyebrow">Klar til å prøve?</p>
           <h2>Lag et skjema og se hvordan svarene tar form.</h2>
         </div>
-        <Link className="button button--primary" to={routes.login}>
-          Kom i gang
-          <ArrowRight size={18} aria-hidden="true" />
-        </Link>
+        <GetStartedLink />
       </section>
 
       <WebsiteFooter />
