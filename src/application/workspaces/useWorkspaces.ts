@@ -7,7 +7,7 @@ export const workspacesQueryKey = ['workspaces'] as const;
 export function useWorkspaces(accountId: string | null | undefined) {
   return useQuery({
     enabled: Boolean(accountId),
-    queryKey: workspacesQueryKey,
+    queryKey: [...workspacesQueryKey, accountId],
     queryFn: () => listMyWorkspaces(accountId!),
   });
 }

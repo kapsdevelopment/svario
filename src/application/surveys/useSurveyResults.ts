@@ -36,6 +36,7 @@ export function useSurveyResults(
       return getSurveyResults(surveyId);
     },
     enabled: Boolean(surveyId),
+    gcTime: 0,
     refetchInterval: (query) =>
       shouldPoll && query.state.data && getSurveyDisplayState(query.state.data) === 'active'
         ? livePollIntervalMs : false,

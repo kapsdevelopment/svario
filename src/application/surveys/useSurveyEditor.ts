@@ -16,5 +16,6 @@ export function useSurveyEditor(surveyId: string | undefined) {
       return getSurveyEditor(surveyId);
     },
     enabled: Boolean(surveyId),
+    gcTime: 0,
   });
 }

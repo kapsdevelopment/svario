@@ -233,18 +233,22 @@ export async function createSurveyDraft(
   return mapSurveySummary(data);
 }
 
-export async function getSurveyEditor(surveyId: string): Promise<SurveyEditor> {
+export async function getSurveyEditor(surveyId: string): Promise<SurveyEditor | null> {
   const client = requireSurveyClient();
 
   const { data: survey, error: surveyError } = await client
     .from('surveys')
     .select(surveySummarySelect)
     .eq('id', surveyId)
-    .single();
+    .maybeSingle();
 
+  // RLS hides the row after revocation. A null result replaces any cached
+  // editor or answers, whereas throwing would retain the last successful data.
+  if (surveyError?.code === '42501') return null;
   if (surveyError) {
     throw surveyError;
   }
+  if (!survey) return null;
 
   const { data: sections, error: sectionsError } = await client
     .from('survey_sections')
@@ -500,8 +504,9 @@ export async function submitSurveyResponse(
   return data;
 }
 
-export async function getSurveyResults(surveyId: string): Promise<SurveyResults> {
+export async function getSurveyResults(surveyId: string): Promise<SurveyResults | null> {
   const editor = await getSurveyEditor(surveyId);
+  if (!editor) return null;
   const responses = await listSurveyResponses(surveyId);
   const responseIds = responses.map((response) => response.id);
   const answers = await listAnswers(responseIds);

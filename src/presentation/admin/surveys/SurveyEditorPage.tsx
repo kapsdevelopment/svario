@@ -270,7 +270,11 @@ export function SurveyEditorPage() {
         <Panel title="Laster skjema" subtitle="Henter struktur fra Supabase." />
       ) : null}
 
-      {isError ? (
+      {survey === null ? (
+        <div className="form-alert form-alert--error" role="alert">
+          Skjemaet finnes ikke, eller du har ikke lenger tilgang.
+        </div>
+      ) : isError ? (
         <div className="form-alert form-alert--error" role="alert">
           {getErrorMessage(error)}
         </div>

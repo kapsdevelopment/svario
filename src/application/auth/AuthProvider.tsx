@@ -1,4 +1,5 @@
 import type { Session, User } from '@supabase/supabase-js';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   type ReactNode,
@@ -67,9 +68,21 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(initialAuthState);
   const bootstrapRunRef = useRef(0);
+  const queryClient = useQueryClient();
+  const activeAccountId = useRef<string | null>(null);
+
+  // Dispose of private query and mutation data before another account can render.
+  // A token refresh for the same active account keeps the current session intact.
+  const setCacheAccount = useCallback((accountId: string | null) => {
+    if (activeAccountId.current && activeAccountId.current !== accountId) {
+      queryClient.clear();
+    }
+    activeAccountId.current = accountId;
+  }, [queryClient]);
 
   const setSignedOut = useCallback(() => {
     bootstrapRunRef.current += 1;
+    setCacheAccount(null);
     setState({
       status: 'unauthenticated',
       bootstrapStatus: 'idle',
@@ -78,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       account: null,
       errorMessage: null,
     });
-  }, []);
+  }, [setCacheAccount]);
 
   const handleSession = useCallback(
     (session: Session | null) => {
@@ -105,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
           }
 
+          setCacheAccount(account.status === 'active' ? account.id : null);
           setState({
             status: 'authenticated',
             bootstrapStatus: 'ready',
@@ -120,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
           }
 
+          setCacheAccount(null);
           setState({
             status: 'authenticated',
             bootstrapStatus: 'error',
@@ -133,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           });
         });
     },
-    [setSignedOut],
+    [setCacheAccount, setSignedOut],
   );
 
   useEffect(() => {

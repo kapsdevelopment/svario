@@ -86,7 +86,7 @@ export function ResultsPage() {
     Boolean(results && results.status !== 'draft' && (showRound || results.responseMode === 'anonymous')),
   );
   const lastRound = latestCompletedRound(sessions.data ?? []);
-  const livePulse = useLiveResultPulse(results);
+  const livePulse = useLiveResultPulse(results ?? undefined);
   const publication = useSurveyPublicationControls(
     results && !showRound ? [results] : [],
     (id) => navigate(routes.editSurvey(id)),
@@ -104,6 +104,10 @@ export function ResultsPage() {
         </div>
       </div>
     );
+  }
+
+  if (results === null) {
+    return <div className="page"><ResultsUnavailableState /></div>;
   }
 
   if (results && results.status !== 'draft' && showRound) {
