@@ -1,3 +1,5 @@
+import { minimumPasswordLength } from '../../domain/auth/passwordValidation';
+
 type UserFacingErrorOptions = {
   fallback: string;
 };
@@ -21,8 +23,16 @@ const knownMessages: KnownMessage[] = [
     message: 'Det finnes allerede en konto med denne e-posten.',
   },
   {
-    match: /password should be at least|weak password|password is too short/i,
-    message: 'Passordet er for kort.',
+    match: /password should be at least|password is too short/i,
+    message: `Passordet må være minst ${minimumPasswordLength} tegn.`,
+  },
+  {
+    match: /password cannot be longer than/i,
+    message: 'Passordet er for langt. Prøv et kortere passord.',
+  },
+  {
+    match: /weak password|password is known to be weak/i,
+    message: 'Velg et sterkere passord som du ikke bruker andre steder.',
   },
   {
     match: /unable to validate email address|invalid email/i,
@@ -308,6 +318,17 @@ export function getUserFacingErrorMessage(
   error: unknown,
   options: UserFacingErrorOptions | string = 'Noe gikk galt. Prøv igjen.',
 ) {
+  if (error instanceof Error && 'code' in error && error.code === 'weak_password') {
+    const reasons = 'reasons' in error && Array.isArray(error.reasons) ? error.reasons : [];
+    if (reasons.includes('pwned')) {
+      return 'Dette passordet er funnet i en kjent datalekkasje. Velg et annet passord som du ikke bruker andre steder.';
+    }
+    if (reasons.includes('length') || /password should be at least|password is too short/i.test(error.message)) {
+      return `Passordet må være minst ${minimumPasswordLength} tegn.`;
+    }
+    return 'Velg et sterkere passord som du ikke bruker andre steder.';
+  }
+
   const fallback = typeof options === 'string' ? options : options.fallback;
   const message = getErrorMessage(error);
 

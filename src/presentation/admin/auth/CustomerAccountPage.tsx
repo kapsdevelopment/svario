@@ -5,11 +5,13 @@ import { useAuth } from '../../../application/auth/AuthProvider';
 import { canResetPassword, finishPasswordRecovery, sendConfirmationAgain, sendPasswordRecovery } from '../../../application/auth/customerEmailFlow';
 import { useRegistrationPolicy } from '../../../application/instance/useInstanceAdministration';
 import { getUserFacingErrorMessage } from '../../../application/errors/userFacingError';
+import { validateNewPassword } from '../../../domain/auth/passwordValidation';
 import { emailMatchesPolicy } from '../../../domain/instance/registrationPolicy';
 import { getAuthRedirectUrl } from '../../../infrastructure/config/authRedirect';
 import { instanceBrand, isCustomerBuild } from '../../../infrastructure/config/instanceBrand';
 import { Panel } from '../../shared/components/Panel';
 import { CustomerSurface } from '../../shared/layout/CustomerSurface';
+import { NewPasswordFields } from './NewPasswordFields';
 
 export function CustomerAccountPage() {
   const auth = useAuth();
@@ -37,7 +39,8 @@ export function CustomerAccountPage() {
     event.preventDefault();
     await action(async () => {
       if (registering || resetting) {
-        if (password.length < 12 || password !== repeat) throw new Error('Bruk minst 12 tegn, og skriv samme passord i begge feltene.');
+        const validationError = validateNewPassword(password, repeat);
+        if (validationError) throw new Error(validationError);
       }
       if (registering) {
         if (!policy.data || !emailMatchesPolicy(email, policy.data)) throw new Error('E-postadressen er ikke tillatt for registrering på denne instansen.');
@@ -68,10 +71,14 @@ export function CustomerAccountPage() {
       {resetting && !resetAllowed && !done && auth.status !== 'loading' && <p className="form-alert form-alert--info">Åpne lenken fra e-posten, eller <Link to={routes.forgotPassword}>be om en ny lenke</Link>.</p>}
       {!done && (!registering || registrationAllowed) && (!resetting || resetAllowed) && <form className="form-stack" onSubmit={submit}>
         {!resetting && <label>E-post<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
-        {(registering || resetting) && <>
-          <label>Passord (minst 12 tegn)<input type="password" autoComplete="new-password" minLength={12} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-          <label>Gjenta passord<input type="password" autoComplete="new-password" minLength={12} required value={repeat} onChange={(e) => setRepeat(e.target.value)} /></label>
-        </>}
+        {(registering || resetting) && <NewPasswordFields
+          password={password}
+          confirmation={repeat}
+          onPasswordChange={setPassword}
+          onConfirmationChange={setRepeat}
+          disabled={busy}
+          isReset={resetting}
+        />}
         <button className="button button--primary" disabled={busy} type="submit">{busy ? 'Arbeider…' : registering ? 'Opprett konto' : resetting ? 'Lagre nytt passord' : 'Send lenke'}</button>
       </form>}
       {message && <p role="status" className="form-alert form-alert--success">{message}</p>}

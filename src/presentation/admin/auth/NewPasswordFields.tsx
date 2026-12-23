@@ -38,7 +38,7 @@ export function NewPasswordFields({
         />
       </label>
       <p className="auth-field-hint" id={hintId}>
-        Bruk minst {minimumPasswordLength} tegn.
+        Bruk minst {minimumPasswordLength} tegn. Du kan bruke flere ord med mellomrom.
       </p>
       <label>
         {isReset ? 'Gjenta nytt passord' : 'Gjenta passord'}

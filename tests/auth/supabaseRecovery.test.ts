@@ -35,6 +35,28 @@ function installAuthClient(fetch: typeof globalThis.fetch) {
   });
 }
 
+it('maps a successful Supabase token response with a pwned warning without losing the session', async () => {
+  installAuthClient(async () => Response.json({
+    ...Object.fromEntries(fragment), user, expires_in: 3600,
+    weak_password: { reasons: ['pwned'], message: 'Password is known to be weak.' },
+  }));
+  const { signInWithPassword, getCurrentSession } = await import('../../src/data/auth/authRepository');
+  const result = await signInWithPassword(user.email, 'a longer test password');
+  expect(result).toEqual({ authUserId: user.id, warning: 'leaked' });
+  expect((await getCurrentSession())?.user.id).toBe(user.id);
+});
+
+it('translates the real SDK error structure for a rejected password on signup', async () => {
+  installAuthClient(async () => Response.json({
+    code: 'weak_password', message: 'Password is known to be weak.',
+    weak_password: { reasons: ['pwned'] },
+  }, { status: 422 }));
+  const { signUpWithPassword } = await import('../../src/data/auth/authRepository');
+  const { getUserFacingErrorMessage } = await import('../../src/application/errors/userFacingError');
+  const error = await signUpWithPassword(user.email, 'a longer test password', 'https://app.example.test').catch(e => e);
+  expect(getUserFacingErrorMessage(error)).toContain('kjent datalekkasje');
+});
+
 it('consumes a real SDK recovery callback before routing and updates the recovered account', async () => {
   const requests: { path: string; method: string; body: unknown }[] = [];
   installAuthClient(async (input, init) => {

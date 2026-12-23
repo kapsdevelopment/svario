@@ -25,6 +25,7 @@ import {
   type DomainAccount,
   updatePassword as updatePasswordRequest,
 } from '../../data/auth/authRepository';
+import type { PasswordWarning } from '../../domain/auth/passwordValidation';
 import { getUserFacingErrorMessage } from '../errors/userFacingError';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'misconfigured';
@@ -41,6 +42,8 @@ type AuthState = {
 
 type AuthContextValue = AuthState & {
   isAdminReady: boolean;
+  passwordWarning: PasswordWarning | null;
+  dismissPasswordWarning: () => void;
   signInWithPassword: (email: string, password: string) => Promise<void>;
   signUpWithPassword: (
     email: string,
@@ -67,6 +70,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(initialAuthState);
+  const [notice, setNotice] = useState<{ authUserId: string; warning: PasswordWarning } | null>(null);
   const bootstrapRunRef = useRef(0);
   const queryClient = useQueryClient();
   const activeAccountId = useRef<string | null>(null);
@@ -82,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setSignedOut = useCallback(() => {
     bootstrapRunRef.current += 1;
+    setNotice(null);
     setCacheAccount(null);
     setState({
       status: 'unauthenticated',
@@ -102,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const runId = bootstrapRunRef.current + 1;
       bootstrapRunRef.current = runId;
+      setNotice((current) => current?.authUserId === session.user.id ? current : null);
 
       setState({
         status: 'authenticated',
@@ -189,7 +195,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
       });
 
-    const unsubscribe = subscribeToAuthChanges((_event, session) => {
+    const unsubscribe = subscribeToAuthChanges((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setNotice(null);
       handleSession(session);
     });
 
@@ -206,15 +213,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         state.status === 'authenticated' &&
         state.bootstrapStatus === 'ready' &&
         state.account?.status === 'active',
-      signInWithPassword: signInWithPasswordRequest,
+      passwordWarning: notice && notice.authUserId === state.user?.id ? notice.warning : null,
+      dismissPasswordWarning: () => setNotice(null),
+      signInWithPassword: async (email, password) => {
+        const { authUserId, warning } = await signInWithPasswordRequest(email, password);
+        setNotice(warning ? { authUserId, warning } : null);
+      },
       signUpWithPassword: signUpWithPasswordRequest,
       signInWithMagicLink: signInWithMagicLinkRequest,
       requestPasswordReset: requestPasswordResetRequest,
-      updatePassword: updatePasswordRequest,
+      updatePassword: async (password) => {
+        await updatePasswordRequest(password);
+        setNotice((current) => current?.authUserId === state.user?.id ? null : current);
+      },
       deleteCurrentAccount: deleteCurrentAccountRequest,
       signOut: signOutRequest,
     }),
-    [state],
+    [state, notice],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

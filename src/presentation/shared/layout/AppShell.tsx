@@ -36,6 +36,7 @@ import workspaceSliderMountains from '../../../assets/images/workspace-slider-mo
 import workspaceSliderStone from '../../../assets/images/workspace-slider-stone.png';
 import { instanceBrand, isCustomerBuild } from '../../../infrastructure/config/instanceBrand';
 import { BrandingAdminNotice } from '../../admin/workspaces/BrandingAdminNotice';
+import { PasswordNotice } from '../../admin/auth/PasswordNotice';
 import { SurveyCreateActions } from '../components/SurveyCreateActions';
 
 const primaryNavItems = [
@@ -145,6 +146,7 @@ export function AppShell() {
       ) : null}
 
       <main className="app-main">
+        <PasswordNotice />
         {instanceAdmin.isInstanceAdmin && <div className="mobile-instance-admin"><Link to={routes.instanceAdmin}>Administrasjon</Link></div>}
         {!isCustomerBuild ? <BrandingAdminNotice /> : null}
         <Outlet />

@@ -151,7 +151,6 @@ export function LoginPage() {
               Passord
               <input
                 autoComplete="current-password"
-                minLength={6}
                 onChange={(event) => setPassword(event.target.value)}
                 required
                 type="password"

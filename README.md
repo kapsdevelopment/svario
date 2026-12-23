@@ -37,6 +37,33 @@ If Supabase email templates are customized, use `{{ .ConfirmationURL }}` for
 confirmation and magic links so Supabase verifies the token before redirecting
 to the app. A plain `{{ .RedirectTo }}` or `{{ .SiteURL }}` link skips verification.
 
+### Password policy
+
+Registration, recovery and profile changes require at least 15 characters.
+Spaces are preserved and there are no mandatory character classes. Sign-in
+sends the existing password unchanged. After a successful password login,
+users can dismiss a short or leaked password warning or open their profile
+to change the password. Magic link sign-in is unchanged.
+
+Local Supabase Auth reads the length and character rules from
+`supabase/config.toml`. To check backwards compatibility, create a disposable
+user in an isolated local instance with the old minimum of 6. Restart it
+with the same database and the minimum of 15. Check that the old password
+still works, that a 14-letter replacement is rejected, and that a 15-letter
+replacement works. Run `npm run test:auth` for UI and SDK tests, including
+simulated leaked password responses.
+
+Svario counts Unicode code points. The local Supabase Auth version tested
+(v2.185.0) counts UTF-8 bytes. For example, 14 letters including one `å`
+can meet the server's limit of 15 bytes. Svario still requires 15 characters.
+
+Hosted Supabase Auth requires a separate settings change. The file
+[`supabase/auth/password-policy.json`](supabase/auth/password-policy.json)
+is the request body for `PATCH /v1/projects/{ref}/config/auth` in the
+Supabase Management API. It also enables Supabase's
+[leaked password protection](https://supabase.com/docs/guides/auth/password-security).
+Neither the web build nor a database migration applies these settings.
+
 ### Password recovery
 
 The login page links to `/#/forgot-password`. Supabase Auth sends the recovery

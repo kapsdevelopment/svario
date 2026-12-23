@@ -1,5 +1,6 @@
 import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 
+import { getPasswordWarning } from '../../domain/auth/passwordValidation';
 import { supabase } from '../supabase/client';
 import type { Enums, Json } from '../supabase/database.types';
 
@@ -48,7 +49,7 @@ export function subscribeToAuthChanges(subscriber: AuthStateSubscriber) {
 
 export async function signInWithPassword(email: string, password: string) {
   const client = requireAuthClient();
-  const { error } = await client.auth.signInWithPassword({
+  const { data, error } = await client.auth.signInWithPassword({
     email,
     password,
   });
@@ -56,6 +57,11 @@ export async function signInWithPassword(email: string, password: string) {
   if (error) {
     throw error;
   }
+
+  return {
+    authUserId: data.user.id,
+    warning: getPasswordWarning(password, data.weakPassword?.reasons),
+  };
 }
 
 export async function signUpWithPassword(

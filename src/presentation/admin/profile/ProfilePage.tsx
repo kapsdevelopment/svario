@@ -9,8 +9,8 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { routes } from '../../../app/routes';
 import { useAuth } from '../../../application/auth/AuthProvider';
@@ -27,6 +27,7 @@ import { useRemoveWorkspaceMember } from '../../../application/workspaces/useRem
 import { useSetWorkspaceOrganizationNumber } from '../../../application/workspaces/useSetWorkspaceOrganizationNumber';
 import { useSvarioAdminAccess } from '../../../application/workspaces/useWorkspaceBrandingAdmin';
 import { useWorkspaces } from '../../../application/workspaces/useWorkspaces';
+import { validateNewPassword } from '../../../domain/auth/passwordValidation';
 import type {
   BusinessRegistryOrganization,
   WorkspaceMember,
@@ -37,13 +38,19 @@ import type {
 import { instanceBrand, isCustomerBuild } from '../../../infrastructure/config/instanceBrand';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { Panel } from '../../shared/components/Panel';
-
-const minimumPasswordLength = 6;
+import { NewPasswordFields } from '../auth/NewPasswordFields';
 
 export function ProfilePage() {
   const auth = useAuth();
   const adminAccess = useSvarioAdminAccess(!isCustomerBuild);
   const navigate = useNavigate();
+  const location = useLocation();
+  const passwordForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (location.state?.focusPassword) {
+      passwordForm.current?.querySelector<HTMLInputElement>('input[name="new-password"]')?.focus();
+    }
+  }, [location]);
   const [profilePersonalName, setProfilePersonalName] = useState('');
   const [profilePersonalNameEdited, setProfilePersonalNameEdited] =
     useState(false);
@@ -124,13 +131,9 @@ export function ProfilePage() {
     setPasswordMessage(null);
     setPasswordError(null);
 
-    if (newPassword.length < minimumPasswordLength) {
-      setPasswordError('Passordet må være minst 6 tegn.');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError('Passordene er ikke like.');
+    const validationError = validateNewPassword(newPassword, confirmPassword);
+    if (validationError) {
+      setPasswordError(validationError);
       return;
     }
 
@@ -583,29 +586,15 @@ export function ProfilePage() {
       </Panel>
 
       <Panel title="Bytt passord" subtitle="E-post/passord">
-        <form className="form-stack" onSubmit={handlePasswordChange}>
-          <label>
-            Nytt passord
-            <input
-              autoComplete="new-password"
-              minLength={minimumPasswordLength}
-              onChange={(event) => setNewPassword(event.target.value)}
-              required
-              type="password"
-              value={newPassword}
-            />
-          </label>
-          <label>
-            Gjenta nytt passord
-            <input
-              autoComplete="new-password"
-              minLength={minimumPasswordLength}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              required
-              type="password"
-              value={confirmPassword}
-            />
-          </label>
+        <form className="form-stack" ref={passwordForm} onSubmit={handlePasswordChange}>
+          <NewPasswordFields
+            password={newPassword}
+            confirmation={confirmPassword}
+            onPasswordChange={setNewPassword}
+            onConfirmationChange={setConfirmPassword}
+            disabled={isUpdatingPassword}
+            isReset
+          />
 
           <div className="form-actions">
             <button
@@ -620,10 +609,10 @@ export function ProfilePage() {
         </form>
 
         {passwordMessage ? (
-          <p className="form-alert form-alert--success">{passwordMessage}</p>
+          <p className="form-alert form-alert--success" role="status">{passwordMessage}</p>
         ) : null}
         {passwordError ? (
-          <p className="form-alert form-alert--error">{passwordError}</p>
+          <p className="form-alert form-alert--error" role="alert">{passwordError}</p>
         ) : null}
       </Panel>
 

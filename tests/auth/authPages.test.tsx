@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { AuthApiError } from '@supabase/supabase-js';
+import { AuthApiError, AuthWeakPasswordError } from '@supabase/supabase-js';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -8,13 +8,21 @@ const auth = vi.hoisted(() => ({
   status: 'unauthenticated', bootstrapStatus: 'idle', isAdminReady: false,
   user: null as null | { id: string }, errorMessage: null,
   signInWithPassword: vi.fn(), signInWithMagicLink: vi.fn(), signUpWithPassword: vi.fn(),
-  requestPasswordReset: vi.fn(), updatePassword: vi.fn(),
+  requestPasswordReset: vi.fn(), updatePassword: vi.fn(), signOut: vi.fn(),
 }));
-const brand = vi.hoisted(() => ({ name: 'Svario', logoUrl: null, presentationOnly: false }));
+const brand = vi.hoisted(() => ({ name: 'Svario', logoUrl: null, presentationOnly: false, customer: false }));
 vi.mock('../../src/application/auth/AuthProvider', () => ({ useAuth: () => auth }));
-vi.mock('../../src/infrastructure/config/env', () => ({ appEnv: { authRedirectUrl: 'https://svario.no/' } }));
-vi.mock('../../src/infrastructure/config/instanceBrand', () => ({ instanceBrand: brand, isCustomerBuild: false }));
+vi.mock('../../src/infrastructure/config/env', () => ({
+  appEnv: { authRedirectUrl: 'https://svario.no/' }, hasSupabaseConfig: false,
+}));
+vi.mock('../../src/infrastructure/config/instanceBrand', () => ({
+  instanceBrand: brand, get isCustomerBuild() { return brand.customer; },
+}));
+vi.mock('../../src/application/instance/useInstanceAdministration', () => ({
+  useRegistrationPolicy: () => ({ data: { enabled: true, mode: 'open' } }),
+}));
 
+import { CustomerAccountPage } from '../../src/presentation/admin/auth/CustomerAccountPage';
 import { LoginPage } from '../../src/presentation/admin/auth/LoginPage';
 import { RegisterPage } from '../../src/presentation/admin/auth/RegisterPage';
 import { ForgotPasswordPage } from '../../src/presentation/admin/auth/ForgotPasswordPage';
@@ -40,11 +48,46 @@ beforeEach(() => {
   auth.isAdminReady = false;
   auth.user = null;
   brand.presentationOnly = false;
+  brand.customer = false;
   for (const value of Object.values(auth)) {
     if (vi.isMockFunction(value)) value.mockReset().mockResolvedValue(undefined);
   }
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionStorage.removeItem('svario-recovery-user');
+});
+
+it.each(['/register', '/reset-password'])('enforces the same character limit for customer builds on %s', async (path) => {
+  brand.customer = true;
+  const registering = path === '/register';
+  if (!registering) {
+    auth.status = 'authenticated';
+    auth.user = { id: 'local-user' };
+    sessionStorage.setItem('svario-recovery-user', auth.user.id);
+  }
+  render(<MemoryRouter initialEntries={[path]}><CustomerAccountPage /></MemoryRouter>);
+  if (registering) {
+    fireEvent.change(screen.getByLabelText('E-post'), { target: { value: 'local@example.test' } });
+  }
+  const password = screen.getByLabelText(registering ? 'Passord' : 'Nytt passord');
+  const repeat = screen.getByLabelText(registering ? 'Gjenta passord' : 'Gjenta nytt passord');
+  function submit(value: string) {
+    for (const field of [password, repeat]) fireEvent.change(field, { target: { value } });
+    fireEvent.submit(password.closest('form')!);
+  }
+  submit('sol og månesky');
+  expect((await screen.findByRole('alert')).textContent).toContain('minst 15 tegn');
+  expect(auth.signUpWithPassword).not.toHaveBeenCalled();
+  expect(auth.updatePassword).not.toHaveBeenCalled();
+  submit('sol og månesky ');
+  await screen.findByRole('status');
+  if (registering) {
+    expect(auth.signUpWithPassword).toHaveBeenCalledWith('local@example.test', 'sol og månesky ', 'https://svario.no/');
+  } else {
+    expect(auth.updatePassword).toHaveBeenCalledWith('sol og månesky ');
+  }
+});
 
 it('keeps one password field for login and opens a separate registration form', async () => {
   const user = userEvent.setup();
@@ -54,6 +97,42 @@ it('keeps one password field for login and opens a separate registration form', 
   await user.click(screen.getByRole('link', { name: 'Opprett konto' }));
   expect(screen.getByLabelText('Gjenta passord')).toBeTruthy();
   expect(auth.signUpWithPassword).not.toHaveBeenCalled();
+});
+
+it('submits an existing short password unchanged, including leading and trailing spaces', async () => {
+  const user = userEvent.setup();
+  openPage('/login');
+  const input = screen.getByLabelText('Passord');
+  expect(input.hasAttribute('minlength')).toBe(false);
+  await user.type(screen.getByLabelText('E-post'), 'admin@example.test');
+  await user.type(input, ' furu ');
+  await user.click(screen.getByRole('button', { name: 'Logg inn' }));
+  expect(auth.signInWithPassword).toHaveBeenCalledExactlyOnceWith('admin@example.test', ' furu ');
+});
+
+it('retains passwordless email link sign-in', async () => {
+  const user = userEvent.setup();
+  openPage('/login');
+  await user.click(screen.getByRole('tab', { name: 'E-postlenke' }));
+  await user.type(screen.getByLabelText('E-post'), 'admin@example.test');
+  await user.click(screen.getByRole('button', { name: 'Send lenke' }));
+  expect(auth.signInWithMagicLink).toHaveBeenCalledExactlyOnceWith('admin@example.test', 'https://svario.no/');
+  expect(auth.signInWithPassword).not.toHaveBeenCalled();
+});
+
+it('explains a leaked password rejection without displaying the supplied password', async () => {
+  const user = userEvent.setup();
+  auth.signUpWithPassword.mockRejectedValueOnce(new AuthWeakPasswordError('Weak password', 422, ['pwned']));
+  openPage('/register');
+  const password = 'long enough to check';
+  await user.type(screen.getByLabelText('E-post'), 'admin@example.test');
+  await user.type(screen.getByLabelText('Passord'), password);
+  await user.type(screen.getByLabelText('Gjenta passord'), password);
+  await user.click(screen.getByRole('button', { name: 'Opprett konto' }));
+  const message = (await screen.findByRole('alert')).textContent;
+  expect(message).toContain('kjent datalekkasje');
+  expect(message).not.toContain(password);
+  expect(screen.queryByRole('status')).toBeNull();
 });
 
 it('blocks mismatched signup passwords and only sends the matching password to Supabase', async () => {
@@ -78,7 +157,7 @@ it('validates password length even if native browser validation is bypassed', ()
   fireEvent.change(screen.getByLabelText('Passord'), { target: { value: 'short' } });
   fireEvent.change(screen.getByLabelText('Gjenta passord'), { target: { value: 'short' } });
   fireEvent.submit(screen.getByRole('button', { name: 'Opprett konto' }).closest('form')!);
-  expect(screen.getByRole('alert').textContent).toContain('minst 6 tegn');
+  expect(screen.getByRole('alert').textContent).toContain('minst 15 tegn');
   expect(auth.signUpWithPassword).not.toHaveBeenCalled();
 });
 
@@ -141,6 +220,18 @@ it('waits for session initialization before deciding that a reset link is invali
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it('does not allow a legacy-length password to be set during recovery', () => {
+  auth.status = 'authenticated';
+  auth.user = { id: 'recovered-user' };
+  openPage('/reset-password');
+  for (const label of ['Nytt passord', 'Gjenta nytt passord']) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'a'.repeat(14) } });
+  }
+  fireEvent.submit(screen.getByRole('button', { name: 'Lagre nytt passord' }).closest('form')!);
+  expect(screen.getByRole('alert').textContent).toContain('minst 15 tegn');
+  expect(auth.updatePassword).not.toHaveBeenCalled();
+});
+
 it('checks both reset passwords and saves only after they match', async () => {
   const user = userEvent.setup();
   auth.status = 'authenticated';
@@ -148,15 +239,15 @@ it('checks both reset passwords and saves only after they match', async () => {
   // Recovery should work even if account bootstrap is still loading or has failed.
   auth.bootstrapStatus = 'error';
   openPage('/reset-password');
-  await user.type(screen.getByLabelText('Nytt passord'), 'NewPassword1');
-  await user.type(screen.getByLabelText('Gjenta nytt passord'), 'NewPassword2');
+  await user.type(screen.getByLabelText('Nytt passord'), 'a new long password');
+  await user.type(screen.getByLabelText('Gjenta nytt passord'), 'a new long passwOrd');
   await user.click(screen.getByRole('button', { name: 'Lagre nytt passord' }));
   expect(auth.updatePassword).not.toHaveBeenCalled();
   expect(screen.getByRole('alert').textContent).toContain('ikke like');
   await user.clear(screen.getByLabelText('Gjenta nytt passord'));
-  await user.type(screen.getByLabelText('Gjenta nytt passord'), 'NewPassword1');
+  await user.type(screen.getByLabelText('Gjenta nytt passord'), 'a new long password');
   await user.click(screen.getByRole('button', { name: 'Lagre nytt passord' }));
-  expect(auth.updatePassword).toHaveBeenCalledExactlyOnceWith('NewPassword1');
+  expect(auth.updatePassword).toHaveBeenCalledExactlyOnceWith('a new long password');
   expect(screen.getByRole('status').textContent).toContain('Passordet er oppdatert');
   expect(screen.queryByLabelText('Nytt passord')).toBeNull();
 });
@@ -167,10 +258,10 @@ it('lets the user continue with an unchanged password without claiming it was up
   auth.user = { id: 'recovered-user' };
   auth.updatePassword.mockRejectedValue(new AuthApiError('New password should be different from the old password.', 422, 'same_password'));
   openPage('/reset-password');
-  await user.type(screen.getByLabelText('Nytt passord'), 'Password1');
-  await user.type(screen.getByLabelText('Gjenta nytt passord'), 'Password1');
+  await user.type(screen.getByLabelText('Nytt passord'), 'old long password');
+  await user.type(screen.getByLabelText('Gjenta nytt passord'), 'old long password');
   await user.click(screen.getByRole('button', { name: 'Lagre nytt passord' }));
-  expect(auth.updatePassword).toHaveBeenCalledExactlyOnceWith('Password1');
+  expect(auth.updatePassword).toHaveBeenCalledExactlyOnceWith('old long password');
   expect(screen.getByRole('status').textContent).toBe('Dette er allerede passordet ditt. Du kan fortsette å bruke det.');
   expect(screen.getByRole('status').textContent).not.toContain('oppdatert');
   expect(screen.queryByRole('alert')).toBeNull();
@@ -190,8 +281,8 @@ it.each([
   auth.user = { id: 'recovered-user' };
   auth.updatePassword.mockRejectedValue(error);
   openPage('/reset-password');
-  await user.type(screen.getByLabelText('Nytt passord'), 'Password1');
-  await user.type(screen.getByLabelText('Gjenta nytt passord'), 'Password1');
+  await user.type(screen.getByLabelText('Nytt passord'), 'old long password');
+  await user.type(screen.getByLabelText('Gjenta nytt passord'), 'old long password');
   await user.click(screen.getByRole('button', { name: 'Lagre nytt passord' }));
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(screen.queryByRole('status')).toBeNull();

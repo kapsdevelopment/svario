@@ -1506,6 +1506,34 @@ select {
   color: #183a34;
 }
 
+.page.password-notice {
+  padding-block: 20px 0;
+}
+
+.password-notice .form-alert {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px;
+  margin: 0;
+}
+
+.password-notice__text {
+  flex: 1 1 280px;
+}
+
+.password-notice__text p {
+  margin: 4px 0 0;
+  font-weight: 400;
+}
+
+.password-notice .form-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
 .confirm-dialog-backdrop {
   position: fixed;
   z-index: 80;
